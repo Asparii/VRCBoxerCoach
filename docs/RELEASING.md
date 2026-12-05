@@ -80,6 +80,7 @@ If nothing release-worthy has been merged, nothing is published.
 
 - **Installing:** users download `VRCBoxerCoach-stable-Setup.exe` from the latest release. Beta testers can use the beta Setup, or switch in Settings.
 - **SmartScreen:** the app is unsigned, so Windows SmartScreen warns on first install. Click **More info → Run anyway**. Updates after that are downloaded by the app itself.
+- **When the app looks for updates:** when it starts, every 4 hours, and when you click **Check now** on the Status tab. Not while recording.
 - **When updates install:** at the next app start, or straight away if you click **Restart now** on the Status tab. Never during a session.
 - **User data:** settings and recordings live in `%LocalAppData%\VRCBoxerCoach.Data\`, outside the install folder that updates replace.
 - **`PACK_ID` (`VRCBoxerCoach`) must never change** after the first release. It's the install folder name.

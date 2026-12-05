@@ -205,6 +205,8 @@ public partial class MainWindow : Window
 
         // Nothing may restart the app while recording (DESIGN.md R6).
         RestartButton.Visibility = _updateReady && !recording ? Visibility.Visible : Visibility.Collapsed;
+        // Update checks are skipped while recording (DESIGN.md §12).
+        CheckNowButton.IsEnabled = _ready && !_checking && !recording;
         SwitchNowButton.IsEnabled = !recording;
     }
 
@@ -401,7 +403,7 @@ public partial class MainWindow : Window
             var ready = downloaded ?? _updates.PendingUpdate;
 
             UpdateText.Text = ready is null
-                ? "Up to date."
+                ? $"Up to date. Checked at {DateTime.Now:t}."
                 : $"Version {ready.Version} is ready. It installs the next time you start the app, or restart now.";
             _updateReady = ready is not null;
         }
@@ -420,6 +422,8 @@ public partial class MainWindow : Window
             ShowRecording();
         }
     }
+
+    private async void CheckNow_Click(object sender, RoutedEventArgs e) => await CheckForUpdatesAsync();
 
     private void Restart_Click(object sender, RoutedEventArgs e)
     {

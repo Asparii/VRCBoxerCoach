@@ -500,8 +500,9 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - Beta users also receive newer stable releases.
   - Switching Beta → Main offers two choices: "Switch now" (installs the older stable version) or "Wait until Main catches up".
 - **Timing:** updates download in the background and install at the next app start (R6).
+  - The app checks when it starts and every 4 hours. A **Check now** button on the Status tab checks straight away (D28).
   - When an update is ready, the Status tab shows a **Restart now** button that installs it straight away (D25).
-  - From M1 on, the button is hidden while recording, so a restart can never cut a session short. **Switch now** is disabled too.
+  - From M1 on, the button is hidden while recording, so a restart can never cut a session short. **Switch now** and **Check now** are disabled too.
   - While recording, update checks are skipped and a download in progress is paused. The check runs again when recording stops.
 - **`PACK_ID` never changes** after the first release, because it's the install folder name.
 - **Unsigned:** Windows SmartScreen warns on first install ("More info → Run anyway"). Later updates are downloaded by the app itself.
@@ -827,6 +828,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D25 | A **Restart now** button installs a downloaded update straight away. Never automatic, and hidden while recording | Owner's request: no need to wait for the next start. Still never interrupts a session (R6). |
 | D26 | OSC messages are read with the `LucHeart.CoreOSC` NuGet package (MIT), not a built-in parser | Owner's choice (O4). MIT, no other dependencies, kept up to date, and already used by VRChat OSC tools. |
 | D27 | Budget while recording: at most 1% of the whole PC on average, capture at most 0.5 ms per frame at the 99th percentile, no missed frames, no measurable drop in VRChat's frame rate. The capture thread stays at normal priority | Owner's choice (O3), from the M1 A/B test (§14): the app used 0.54% of the PC and 0.07 ms per frame, missed no frames and didn't slow VRChat. |
+| D28 | A **Check now** button checks for updates straight away. Disabled while recording | Owner's request: no need to wait up to 4 hours or restart the app to find a new version. |
 
 ---
 

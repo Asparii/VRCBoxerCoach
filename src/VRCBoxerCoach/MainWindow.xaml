@@ -19,6 +19,7 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
                 <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" Foreground="Gray" Margin="0,0,16,8" />
@@ -29,6 +30,9 @@
 
                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Updates" Foreground="Gray" Margin="0,0,16,0" />
                 <TextBlock Grid.Row="2" Grid.Column="1" x:Name="UpdateText" TextWrapping="Wrap" />
+
+                <Button Grid.Row="3" Grid.Column="1" x:Name="RestartButton" Content="Restart now" Visibility="Collapsed"
+                        HorizontalAlignment="Left" Padding="12,4" Margin="0,10,0,0" Click="Restart_Click" />
             </Grid>
         </TabItem>
 

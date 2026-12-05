@@ -207,6 +207,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Sampling:**
   - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
   - Its "seconds since vsync" can be negative (about −7 ms on the owner's PC), so capture times its sleep from when it sees each new frame, not from that value.
+  - The frame counter can **jump backwards.** It happened once on the owner's PC: the headset's display or stream reset, and no new frames came for about 2.6 seconds. Capture carries on, but `missedFrames` can't count across a jump. Readers must not assume the counter only goes up; use the frame times.
   - Record **unpredicted** poses (prediction time 0) with timestamps.
   - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
 - **Per device, per frame:**
@@ -246,7 +247,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - The app lists `/avatar/change` before it advertises itself. VRChat sends every `/avatar` message to apps that list an `/avatar` address. VRChat shows a notice in VR when it starts sending to the app.
   - Starting values come from VRChat's own OSCQuery service: the one whose name starts with `VRChat-Client-`. The app looks when VRChat starts, then every 10 seconds until it has values.
   - Values read through OSCQuery arrive as long and double, but over OSC as int and float. Both are written the same way, so the same value never looks like a change.
-  - Advertising uses mDNS on the local network. **Windows Firewall asks once**, the first time the app starts, whether to allow it. Choose Allow.
+  - Advertising uses mDNS on the local network, so **Windows Firewall may ask once**, the first time the app starts. **Either answer works,** because VRChat and the app talk only on the same PC. It was tested with the app blocked. Blocking also keeps other devices on the network from seeing the app.
   - The Status tab shows "Connected", what VRChat is tracking (from `TrackingType` and `VRMode`) and AFK. Values are only used while VRChat is running in VR.
 
 ### 7.3 VRChat log file
@@ -369,7 +370,7 @@ One continuous recording, containing rounds.
   - A crash loses at most the last block. Readers stop at the first incomplete block.
   - **Frame** (inside a block):
     - time since the start in microseconds (int64);
-    - SteamVR's display frame counter (uint64);
+    - SteamVR's display frame counter (uint64; it can jump backwards, §7.1);
     - seconds since that frame's vsync (float32);
     - a device mask, where bit *n* = device *n* (uint64).
   - **Device**, for each set bit, in device order:
@@ -389,7 +390,7 @@ One continuous recording, containing rounds.
 - **Size cap:** **5 GB by default**, changeable in Settings. Settings shows how much space is used.
 - **Clean-up:** after each session and at startup, delete the oldest **unpinned** sessions until under the cap.
 - **Pinned sessions are never deleted automatically.** If pinned sessions alone exceed the cap, show a warning and delete nothing.
-- **Size estimate:** roughly 260 MB per hour before compression (11 devices × ~52 bytes × 120 Hz). Measure the real figure in M1.
+- **Size estimate:** roughly 260 MB per hour before compression (11 devices × ~52 bytes × 120 Hz). **Measured in M1 (U10):** about 100 MB per hour with 6 devices at 90 Hz, after compression.
 - **Until M6** there's no clean-up. The Status tab's **Open recordings folder** button is the way to delete old test recordings.
 
 ---
@@ -703,11 +704,11 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 |
 | U4 | Scale formula in height mode and arm-span mode | Parity world | M2 |
 | U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Test with and without the flag | M2 |
-| U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 |
+| U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 — **verified**, see below |
 | U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
 | U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 |
 | U9 | The exact log line format for world joins | Read a real log | M1 — **verified**, see below |
-| U10 | Real recording size per hour | Measure | M1 |
+| U10 | Real recording size per hour | Measure | M1 — **measured**, see below |
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
 | U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 — **verified**, see below |
 | U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 — **verified**, see below |
@@ -719,6 +720,16 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - Joining a world: `<date> <time> Debug - [Behaviour] Joining wrld_<id>:<instance>`. All 11 joins matched, with `<id>` a GUID.
 - Leaving a world: `[Behaviour] OnLeftRoom`, with nothing after it.
 - `Destination set: wrld_…` lines come just before each join; they aren't needed.
+
+**U6 — verified in M1** (`v1.1.0-beta.6`, the owner's VR test): the owner ran a second OSC app at the same time. Both worked, and the app's recording got VRChat's values throughout. It wasn't checked whether the other app found VRChat through OSCQuery or VRChat's fixed port 9001. Either way they run side by side, which is what §7.2 needs.
+
+**U10 — measured in M1** (`v1.1.0-beta.5` and `beta.6`, 6 devices, the owner's boxing sessions; only sizes and frame times were read):
+
+- About 317 bytes per frame after compression. Brotli saves only about 12%, because pose numbers change every frame.
+- That's about **100 MB per hour at 90 frames a second**, 140 MB at 120 and 165 MB at 144. The real sessions ran at 68–76 frames a second, so they came to 77–87 MB per hour.
+- 11 devices at 120 Hz would be about 240 MB per hour. That's close to the 260 MB estimate in §9.5, because compression saves so little.
+
+**U1 — first look in M1, not yet verified** (`v1.1.0-beta.6`): `TrackingType` was 6 (full body). Each avatar load, including the reload after joining a world, dipped it to 2 for 0.05–0.16 s and then back to 6. Once, with no avatar load, it did the same, most likely during the owner's recalibration. M2 confirms this with a deliberate calibration test.
 
 **U13 — verified in M1** (`v1.1.0-beta.2`, the owner's VR test): with VRChat in the headset, the Status tab showed "Running in VR"; after quitting VRChat it showed "Not running in VR". Steam's VR app list also names `steam.app.438100` as VRChat.
 

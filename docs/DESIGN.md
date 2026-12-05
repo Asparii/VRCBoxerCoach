@@ -10,7 +10,8 @@
 
 ## Status
 
-- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, the app skeleton with self-update, the update channel setting, and the first Main release (`v1.0.0`). Next: test "Switch now" on a beta newer than `v1.0.0`, then close M0.
+- **Current milestone:** M1 — not started.
+- **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
 Update this section in the PR that finishes each milestone.
@@ -571,6 +572,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - a following beta installs automatically on the next start;
   - the first stable release, `v1.0.0`, is made from the M0 app (D20);
   - the channel switch works in both directions.
+- **Done** on 2026-12-05. The owner tested every point above.
 
 ### M1 — Capture and measurement
 
@@ -656,7 +658,24 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U9 | The exact log line format for world joins | Read a real log | M1 |
 | U10 | Real recording size per hour | Measure | M1 |
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
-| U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 |
+| U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 — **verified**, see below |
+
+### Results
+
+**U12 — verified in M0** (`v1.0.0-beta.1`, `v1.0.0-beta.2`, `v1.0.0`, `v1.1.0-beta.1`):
+
+- `vpk download` with no previous release works. The first beta was packed without error.
+- `--merge` adds Velopack's files to the release semantic-release made. No duplicate releases.
+- Installers are named `VRCBoxerCoach-beta-Setup.exe` and `VRCBoxerCoach-stable-Setup.exe`.
+- Later releases include a small delta package, so updates don't download the whole app.
+- A Main release is marked **Latest**, and CI then fast-forwards `beta` to its tag.
+- The owner tested on a real install:
+  - a beta installs from its Setup.exe;
+  - the next beta installs on the next start;
+  - choosing Main while on a newer beta waits for Main;
+  - **Switch now** installs Main's older version;
+  - choosing Beta again brings the beta back.
+- **Known limit:** Velopack reads only the 10 newest GitHub releases. If more than 10 betas are published after the last Main release, the app can't see Main from Beta, so **Switch now** isn't offered until Main has a newer release. Nothing breaks; the user just waits. Avoid it by promoting to Main before 10 betas pile up (RELEASING.md).
 
 ---
 

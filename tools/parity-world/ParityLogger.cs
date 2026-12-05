@@ -24,7 +24,7 @@ public class ParityLogger : UdonSharpBehaviour
     {
         if (!Utilities.IsValid(_player)) return;
 
-        string line = "[BFPARITY] v1 " + Time.frameCount.ToString()
+        string line = "[BFPARITY] v2 " + Time.frameCount.ToString()
             + " " + Mathf.RoundToInt(Time.realtimeSinceStartup * 1000f).ToString()
             + Tracking(VRCPlayerApi.TrackingDataType.Origin)
             + Tracking(VRCPlayerApi.TrackingDataType.Head)
@@ -33,7 +33,11 @@ public class ParityLogger : UdonSharpBehaviour
             + Bone(HumanBodyBones.Hips)
             + Bone(HumanBodyBones.Spine)
             + Bone(HumanBodyBones.Chest)
+            + Bone(HumanBodyBones.UpperChest)
+            + Bone(HumanBodyBones.Neck)
             + Bone(HumanBodyBones.Head)
+            + Bone(HumanBodyBones.LeftShoulder)
+            + Bone(HumanBodyBones.RightShoulder)
             + Bone(HumanBodyBones.LeftUpperArm)
             + Bone(HumanBodyBones.RightUpperArm)
             + Bone(HumanBodyBones.LeftLowerArm)

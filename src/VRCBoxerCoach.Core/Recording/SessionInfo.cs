@@ -42,6 +42,8 @@ public sealed class CaptureStats
     /// <summary>Samples thrown away because the writer fell behind.</summary>
     public long DroppedFrames { get; set; }
 
-    /// <summary>Memory the capture thread allocated while recording. Should be 0 (DESIGN.md R2).</summary>
+    /// <summary>
+    /// Memory the capture thread allocated while recording, from the second frame on. Should be 0 (DESIGN.md R2).
+    /// </summary>
     public long AllocatedBytes { get; set; }
 }

@@ -17,6 +17,8 @@ public sealed class SessionRecorder
 {
     private const int RingFrames = 1024;     // about 7 seconds at 144 Hz
     private const int FramesPerBlock = 256;  // about 2 seconds; a crash loses at most this much
+    private const double PollSeconds = 0.0005;
+    private const double EarlyWakeSeconds = 0.001;
 
     private readonly FrameRing _ring = new(RingFrames);
     private CVRSystem? _system;
@@ -136,16 +138,22 @@ public sealed class SessionRecorder
         float secondsSinceVsync = 0;
         ulong vsyncFrame = 0;
         ulong lastVsyncFrame = 0;
-        long allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
+        long framesSeen = 0;
+        long allocatedAtStart = 0;
 
         // Nothing in this loop may allocate memory (DESIGN.md R2). AllocatedBytes checks that.
         while (!_stopRequested)
         {
             if (!system.GetTimeSinceLastVsync(ref secondsSinceVsync, ref vsyncFrame) || vsyncFrame == lastVsyncFrame)
             {
-                timer.Wait(0.0005); // the next frame hasn't started yet
+                timer.Wait(PollSeconds); // the next frame hasn't started yet
                 continue;
             }
+            long seenAt = Stopwatch.GetTimestamp();
+
+            // Count allocations from the second frame on: the first calls into SteamVR set themselves up once.
+            if (framesSeen == 1) allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
+            framesSeen++;
 
             if (lastVsyncFrame != 0 && vsyncFrame > lastVsyncFrame + 1)
                 _missedFrames += (long)(vsyncFrame - lastVsyncFrame - 1);
@@ -171,11 +179,14 @@ public sealed class SessionRecorder
                 _droppedFrames++;
             }
 
-            // Sleep until just after the next frame starts.
-            timer.Wait(Math.Max(_framePeriod - secondsSinceVsync + 0.0005, 0.0005));
+            // Sleep until just before the next frame, then check every half millisecond.
+            // Timed from when this frame was seen, because SteamVR's "seconds since vsync"
+            // can be negative, and trusting it made capture skip every other frame.
+            double untilNextFrame = _framePeriod - Stopwatch.GetElapsedTime(seenAt).TotalSeconds - EarlyWakeSeconds;
+            if (untilNextFrame > 0) timer.Wait(untilNextFrame);
         }
 
-        _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedAtStart;
+        if (framesSeen > 1) _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedAtStart;
     }
 
     private void WriteLoop()

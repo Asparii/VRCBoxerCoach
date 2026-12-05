@@ -51,12 +51,18 @@ public sealed class SessionRecorder
     /// <summary>The last finished session, for showing a summary.</summary>
     public SessionInfo? LastSession { get; private set; }
 
-    public async Task StartAsync(CVRSystem system, IReadOnlyList<TrackedDevice> devices, string appVersion)
+    public async Task StartAsync(CVRSystem system, IReadOnlyList<TrackedDevice> devices, string? worldId, string appVersion)
     {
         if (IsRecording) return;
 
         string folder = NewSessionFolder();
-        _session = new SessionInfo { AppVersion = appVersion, StartedAt = DateTimeOffset.Now, Devices = [.. devices] };
+        _session = new SessionInfo
+        {
+            AppVersion = appVersion,
+            StartedAt = DateTimeOffset.Now,
+            Devices = [.. devices],
+            WorldId = worldId,
+        };
         // Save straight away, so the folder makes sense even if the app closes unexpectedly.
         await SessionFile.SaveAsync(Path.Combine(folder, SessionFile.FileName), _session);
         _poseStream = new FileStream(Path.Combine(folder, PoseFile.FileName), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
@@ -90,6 +96,17 @@ public sealed class SessionRecorder
             _session.Devices.RemoveAll(d => d.Index == device.Index);
             _session.Devices.Add(device);
         }
+    }
+
+    /// <summary>Call when the player joins a world, or leaves one (null).</summary>
+    public void SetWorld(string? worldId)
+    {
+        // Not while stopping: session.json is being saved.
+        if (!IsRecording || _stopping is not null) return;
+
+        long microseconds = Elapsed.Ticks / TimeSpan.TicksPerMicrosecond;
+        _session.Events.Add(new SessionEvent(microseconds, "world", worldId ?? ""));
+        _session.WorldId ??= worldId;
     }
 
     /// <summary>Stops recording and saves everything.</summary>

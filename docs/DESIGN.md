@@ -11,7 +11,7 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
-  1. the parity world script and setup notes (`tools/parity-world/`): merged, waiting for the owner's VR test;
+  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34). Waiting for the owner's VR test;
   2. the parity check in the app (D31, D32);
   3. `docs/parity-report.md` from the owner's VR session.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
@@ -282,14 +282,14 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 
 ### 7.4 Parity world (M2)
 
-- **What:** a VRChat world for the owner only. It runs on the owner's PC with the SDK's **Build & Test**, so it isn't uploaded (D30). The script and setup notes are in `tools/parity-world/`.
+- **What:** a VRChat world for the owner only. It's uploaded privately (not published) and joined from Steam like any other world (D34). The SDK's **Build & Test** is an alternative. The script and setup notes are in `tools/parity-world/`.
 - **When it reads:** an UdonSharp script runs every frame in `PostLateUpdate`. VRChat runs that after it has posed the avatar, so the bones aren't a frame behind (D29). (`LateUpdate` has a reported bug with bone positions.)
 - **What it reads for the local player:**
   - `GetTrackingData` for `Origin` (the centre of the play area in the world), head, left hand and right hand. `Origin` lets the check follow thumbstick movement and turning (D29);
   - `GetBonePosition` / `GetBoneRotation` for hips, spine, chest, head, upper arms, lower arms, hands, upper legs, lower legs and feet.
 - **Logging:**
   - It writes one compact `Debug.Log` line per frame: `[BFPARITY] v1 …`. The format is in `tools/parity-world/README.md`.
-  - Build & Test always starts VRChat with `--enable-udon-debug-logging`. Whether the lines also appear without it is [VERIFY] (U5). The parity check doesn't depend on the answer.
+  - Whether the lines appear without the launch option `--enable-udon-debug-logging` is [VERIFY] (U5). The first visit is made without it. If no lines appear, the owner adds it in Steam. The parity check works either way. (Build & Test always adds it.)
 - **Parity check (in the app):** it runs by itself, in the background, after a recording that contains parity lines (D31). There's no button, setting or screen for it.
   1. While recording, the log watcher copies the parity lines into the session folder (D32).
   2. Line up timing: roughly from the log's clock time, then exactly using head movement.
@@ -736,7 +736,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U2 | VRChat assigns trackers to body parts by position at calibration, within its calibration range | Parity world | M2 |
 | U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 |
 | U4 | Scale formula in height mode and arm-span mode | Parity world | M2 |
-| U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Build & Test always adds the flag, so upload the parity world privately and join it from Steam with and without the flag (`tools/parity-world/README.md`) | M2 |
+| U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Join the uploaded parity world from Steam without the flag, and look for its lines in the log (`tools/parity-world/README.md`) | M2 |
 | U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 — **verified**, see below |
 | U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
 | U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 — **verified**, see below |
@@ -840,10 +840,11 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D27 | Budget while recording: at most 1% of the whole PC on average, capture at most 0.5 ms per frame at the 99th percentile, no missed frames, no measurable drop in VRChat's frame rate. The capture thread stays at normal priority | Owner's choice (O3), from the M1 A/B test (§14): the app used 0.54% of the PC and 0.07 ms per frame, missed no frames and didn't slow VRChat. |
 | D28 | A **Check now** button checks for updates straight away. Disabled while recording | Owner's request: no need to wait up to 4 hours or restart the app to find a new version. |
 | D29 | The parity world reads in `PostLateUpdate`, not `Update`, and also logs the play area's `Origin` | Owner's choice. VRChat's docs say bones are only final after it has posed the avatar. `Origin` lets the check follow thumbstick movement and turning. |
-| D30 | The parity world runs with the SDK's **Build & Test**, not uploaded. It's uploaded privately only if Build & Test misbehaves, or to test U5 | Owner's choice: simpler, and nothing goes on the VRChat account. |
+| D30 | The parity world runs with the SDK's **Build & Test**, not uploaded. It's uploaded privately only if Build & Test misbehaves, or to test U5 (changed by D34) | Owner's choice: simpler, and nothing goes on the VRChat account. |
 | D31 | The parity check runs by itself after a recording that contains parity lines | Owner's choice: no new button, setting or screen. Normal users never have parity lines. |
 | D32 | Parity sessions also save `parity-log.txt` (only the parity lines: numbers, no names) and `parity-report.md` in the session folder | Owner's choice: the check can be re-run later without VRChat's log. |
 | D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. GitHub's auto-merge does the merge, and the `beta` rule requires `test` (RELEASING.md). Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
+| D34 | The parity world is uploaded privately (not published) and joined from Steam in an Invite instance. Build & Test stays an alternative | Owner's choice: the same path as a normal VRChat session, and the first visit answers U5. |
 
 ---
 

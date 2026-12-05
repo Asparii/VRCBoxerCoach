@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1); world detection from VRChat's log. Next: OSC.
+- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1); world detection from VRChat's log; OSC. Next: performance measurement.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -241,6 +241,13 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - `/avatar/parameters/TrackingType`, `Seated`, `InStation`, `AFK`, `VRMode`.
 - **OSC only sends values when they change,** so read starting values through OSCQuery.
 - **Nothing is sent to VRChat in v1.**
+- **How the app does it** (code in `VRCBoxerCoach/VRChat/VRChatOsc.cs` and `VRCBoxerCoach.Core/VRChat/VRChatOscState.cs`):
+  - OSC and the OSCQuery web server listen on `127.0.0.1` only, on free ports picked at start.
+  - The app lists `/avatar/change` before it advertises itself. VRChat sends every `/avatar` message to apps that list an `/avatar` address. VRChat shows a notice in VR when it starts sending to the app.
+  - Starting values come from VRChat's own OSCQuery service: the one whose name starts with `VRChat-Client-`. The app looks when VRChat starts, then every 10 seconds until it has values.
+  - Values read through OSCQuery arrive as long and double, but over OSC as int and float. Both are written the same way, so the same value never looks like a change.
+  - Advertising uses mDNS on the local network. **Windows Firewall asks once**, the first time the app starts, whether to allow it. Choose Allow.
+  - The Status tab shows "Connected", what VRChat is tracking (from `TrackingType` and `VRMode`) and AFK. Values are only used while VRChat is running in VR.
 
 ### 7.3 VRChat log file
 
@@ -348,9 +355,9 @@ One continuous recording, containing rounds.
   - `appVersion`, `startedAt`, `endedAt` (`null` if the app closed without stopping);
   - `devices`: every device seen, with `index`, `kind`, `hand`, `model` and `trackingSystem`;
   - `worldId`: the world the session started in, or the first one joined if it started outside a world;
-  - `events`: changes during the session, each with `timeMicroseconds`, `name` and `value`:
+  - `events`: changes during the session, in time order, each with `timeMicroseconds`, `name` and `value`:
     - `world`: the player joined a world (`value` = its ID) or left one (`value` = `""`). The time is when the app noticed, within about 2 seconds;
-    - OSC values (added with OSC);
+    - an OSC address from §7.2, such as `/avatar/parameters/TrackingType`. The time is when the message arrived. `value` is text: `true`/`false`, a number written with a `.` decimal point, or the avatar ID for `/avatar/change`. The values known when recording starts are saved at time 0;
   - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2).
 
   Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.

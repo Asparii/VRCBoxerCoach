@@ -843,7 +843,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D30 | The parity world runs with the SDK's **Build & Test**, not uploaded. It's uploaded privately only if Build & Test misbehaves, or to test U5 | Owner's choice: simpler, and nothing goes on the VRChat account. |
 | D31 | The parity check runs by itself after a recording that contains parity lines | Owner's choice: no new button, setting or screen. Normal users never have parity lines. |
 | D32 | Parity sessions also save `parity-log.txt` (only the parity lines: numbers, no names) and `parity-report.md` in the session folder | Owner's choice: the check can be re-run later without VRChat's log. |
-| D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
+| D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. GitHub's auto-merge does the merge, and the `beta` rule requires `test` (RELEASING.md). Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
 
 ---
 

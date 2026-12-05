@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list. Next: recording (format v1).
+- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1). Next: world detection from VRChat's log.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -334,6 +334,37 @@ One continuous recording, containing rounds.
   - `poses.bin`: versioned binary frames, compressed.
   - `analysis.json`: the results. Can be regenerated when rules change.
 - **Readers must accept older format versions.** Recordings must survive app updates and channel switches, including downgrades.
+- **Folder name:** the local start time, e.g. `sessions\2026-12-05_20-15-00\`.
+
+**Format v1** (the code is in `VRCBoxerCoach.Core/Recording/`):
+
+- **`session.json`** (`formatVersion: 1`). It's saved when recording starts, so a crash still leaves a usable folder, and again when it stops. It holds:
+  - `appVersion`, `startedAt`, `endedAt` (`null` if the app closed without stopping);
+  - `devices`: every device seen, with `index`, `kind`, `hand`, `model` and `trackingSystem`;
+  - `worldId`: the world the session started in (filled from the M1 log watcher);
+  - `events`: changes during the session, each with `timeMicroseconds`, `name` and `value` (world joins, OSC values);
+  - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (should be 0, R2).
+
+  Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.
+- **`poses.bin`** is little-endian:
+  - **Header:** `VRCBPOSE` (8 bytes), then the format version (int32, `1`).
+  - **Blocks:** about 2 seconds of frames each, compressed with Brotli. Each block has:
+    - frame count, uncompressed length and compressed length (3 × int32);
+    - then the compressed bytes.
+  - A crash loses at most the last block. Readers stop at the first incomplete block.
+  - **Frame** (inside a block):
+    - time since the start in microseconds (int64);
+    - SteamVR's display frame counter (uint64);
+    - seconds since that frame's vsync (float32);
+    - a device mask, where bit *n* = device *n* (uint64).
+  - **Device**, for each set bit, in device order:
+    - position (3 × float32, metres);
+    - rotation quaternion x, y, z, w (4 × float32);
+    - velocity (3 × float32);
+    - angular velocity (3 × float32);
+    - SteamVR's tracking result (int16);
+    - flags (byte: 1 = pose valid, 2 = connected).
+  - Everything is in SteamVR's standing space, unpredicted (§7.1).
 
 ### 9.5 Storage [DECIDED]
 
@@ -344,6 +375,7 @@ One continuous recording, containing rounds.
 - **Clean-up:** after each session and at startup, delete the oldest **unpinned** sessions until under the cap.
 - **Pinned sessions are never deleted automatically.** If pinned sessions alone exceed the cap, show a warning and delete nothing.
 - **Size estimate:** roughly 260 MB per hour before compression (11 devices × ~52 bytes × 120 Hz). Measure the real figure in M1.
+- **Until M6** there's no clean-up. The Status tab's **Open recordings folder** button is the way to delete old test recordings.
 
 ---
 
@@ -445,7 +477,8 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - Switching Beta → Main offers two choices: "Switch now" (installs the older stable version) or "Wait until Main catches up".
 - **Timing:** updates download in the background and install at the next app start (R6).
   - When an update is ready, the Status tab shows a **Restart now** button that installs it straight away (D25).
-  - From M1 on, the button is hidden while recording, so a restart can never cut a session short.
+  - From M1 on, the button is hidden while recording, so a restart can never cut a session short. **Switch now** is disabled too.
+  - While recording, update checks are skipped and a download in progress is paused. The check runs again when recording stops.
 - **`PACK_ID` never changes** after the first release, because it's the install folder name.
 - **Unsigned:** Windows SmartScreen warns on first install ("More info → Run anyway"). Later updates are downloaded by the app itself.
 
@@ -662,7 +695,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U10 | Real recording size per hour | Measure | M1 |
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
 | U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 — **verified**, see below |
-| U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 |
+| U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 — **verified**, see below |
 
 ### Results
 
@@ -671,6 +704,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - Joining a world: `<date> <time> Debug - [Behaviour] Joining wrld_<id>:<instance>`. All 11 joins matched, with `<id>` a GUID.
 - Leaving a world: `[Behaviour] OnLeftRoom`, with nothing after it.
 - `Destination set: wrld_…` lines come just before each join; they aren't needed.
+
+**U13 — verified in M1** (`v1.1.0-beta.2`, the owner's VR test): with VRChat in the headset, the Status tab showed "Running in VR"; after quitting VRChat it showed "Not running in VR". Steam's VR app list also names `steam.app.438100` as VRChat.
 
 **U12 — verified in M0** (`v1.0.0-beta.1`, `v1.0.0-beta.2`, `v1.0.0`, `v1.1.0-beta.1`):
 

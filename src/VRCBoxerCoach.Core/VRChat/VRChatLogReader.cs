@@ -1,0 +1,78 @@
+using System.Buffers;
+using System.Text;
+
+namespace VRCBoxerCoach.Core.VRChat;
+
+/// <summary>
+/// Follows world joins and leaves in VRChat's log (DESIGN.md §7.3).
+/// Only the world ID is kept. Log lines contain other players' names, so they're never stored.
+/// </summary>
+public sealed class VRChatLogReader
+{
+    public const string BoxingWorldId = "wrld_056ab5d5-e054-4ea7-ad85-dedc734ed7b5";
+
+    private const string Behaviour = "[Behaviour] ";
+    private const string Joining = "Joining ";
+    private const string WorldPrefix = "wrld_";
+    private const string LeftRoom = "OnLeftRoom";
+
+    private static readonly SearchValues<char> WorldIdCharacters =
+        SearchValues.Create("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-");
+
+    private readonly StringBuilder _unfinishedLine = new();
+
+    /// <summary>The world the player is in, or null if they aren't in one.</summary>
+    public string? WorldId { get; private set; }
+
+    /// <summary>Reads a piece of the log. It may stop partway through a line.</summary>
+    public void ReadText(ReadOnlySpan<char> text)
+    {
+        int newline;
+        while ((newline = text.IndexOf('\n')) >= 0)
+        {
+            if (_unfinishedLine.Length == 0)
+            {
+                ReadLine(text[..newline]);
+            }
+            else
+            {
+                _unfinishedLine.Append(text[..newline]);
+                ReadLine(_unfinishedLine.ToString());
+                _unfinishedLine.Clear();
+            }
+            text = text[(newline + 1)..];
+        }
+
+        // Keep the start of the last line until VRChat writes the rest.
+        _unfinishedLine.Append(text);
+    }
+
+    /// <summary>Reads one log line. Returns true if the world changed.</summary>
+    public bool ReadLine(ReadOnlySpan<char> line)
+    {
+        // Only the first "[Behaviour]" counts. A player's name later in a line can't fake an event.
+        int start = line.IndexOf(Behaviour);
+        if (start < 0) return false;
+        ReadOnlySpan<char> text = line[(start + Behaviour.Length)..];
+
+        // "Joining wrld_<id>:<instance>"
+        if (text.StartsWith(Joining + WorldPrefix))
+        {
+            ReadOnlySpan<char> id = text[Joining.Length..];
+            int end = id.IndexOfAnyExcept(WorldIdCharacters);
+            if (end >= 0) id = id[..end];
+            return id.Length > WorldPrefix.Length && SetWorld(id.ToString());
+        }
+
+        if (text.TrimEnd().SequenceEqual(LeftRoom)) return SetWorld(null);
+
+        return false;
+    }
+
+    private bool SetWorld(string? worldId)
+    {
+        if (worldId == WorldId) return false;
+        WorldId = worldId;
+        return true;
+    }
+}

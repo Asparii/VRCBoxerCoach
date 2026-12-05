@@ -20,8 +20,20 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
+  <!-- VRChat OSC (DESIGN.md §7.2). -->
+  <ItemGroup>
+    <PackageReference Include="LucHeart.CoreOSC" Version="1.6.0" />
+    <PackageReference Include="VRChat.OSCQuery" Version="0.0.7" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\VRCBoxerCoach.Core\VRCBoxerCoach.Core.csproj" />
+  </ItemGroup>
+
+  <!-- SteamVR's library, shipped next to the app. Its licence must ship with it. -->
+  <ItemGroup>
+    <None Include="OpenVR\openvr_api.dll" Link="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="OpenVR\LICENSE" Link="OpenVR-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

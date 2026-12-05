@@ -67,6 +67,7 @@ If nothing release-worthy has been merged, nothing is published.
 1. Work on a branch off `beta` and open a PR into `beta`.
 2. Merge it. A beta release ships to Beta users.
 3. When beta is good, open a PR **`beta` → `main`** and merge it with **Create a merge commit** (not squash). A stable release ships to everyone.
+   - Promote before 10 betas pile up after the last stable. The app reads only the 10 newest releases, so after that Beta users can't **Switch now** to Main until a new stable ships.
 4. CI then moves `beta` up to the new stable tag, so the next beta is numbered after it. Without this step, the next beta would be numbered lower than the stable and beta users would never receive it.
 
 ## Hotfix on stable
@@ -79,7 +80,8 @@ If nothing release-worthy has been merged, nothing is published.
 
 - **Installing:** users download `VRCBoxerCoach-stable-Setup.exe` from the latest release. Beta testers can use the beta Setup, or switch in Settings.
 - **SmartScreen:** the app is unsigned, so Windows SmartScreen warns on first install. Click **More info → Run anyway**. Updates after that are downloaded by the app itself.
-- **When updates install:** at the next app start, never during a session.
+- **When the app looks for updates:** when it starts, every 4 hours, and when you click **Check now** on the Status tab. Not while recording.
+- **When updates install:** at the next app start, or straight away if you click **Restart now** on the Status tab. Never during a session.
 - **User data:** settings and recordings live in `%LocalAppData%\VRCBoxerCoach.Data\`, outside the install folder that updates replace.
 - **`PACK_ID` (`VRCBoxerCoach`) must never change** after the first release. It's the install folder name.
 

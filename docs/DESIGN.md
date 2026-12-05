@@ -10,7 +10,9 @@
 
 ## Status
 
-- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, the app skeleton with self-update, and the update channel setting. Next: the first Main release (`v1.0.0`), then channel-switch testing.
+- **Current milestone:** M2 (parity world and report) — not started.
+- **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14).
+- **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
 Update this section in the PR that finishes each milestone.
@@ -121,7 +123,7 @@ These apply to every change.
   - files the user picks.
 - **R6 — Never interrupt a VR session.**
   - No modal dialogs while recording.
-  - Updates install at the next app start.
+  - Updates install at the next app start, or straight away only when the user clicks **Restart now** (D25). Never while recording.
   - Nothing steals focus.
 - **R7 — Honest metrics.**
   - A metric only appears when the trackers it needs are present.
@@ -185,7 +187,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 
 ### Threads
 
-- **Capture thread:** does one small piece of work per display frame. It must not allocate memory in steady state. Its priority is set from M1 measurements (O3).
+- **Capture thread:** does one small piece of work per display frame. It must not allocate memory in steady state. It runs at normal priority (D27).
 - **Writer thread:** receives frames from the capture thread through a queue and writes them to disk in buffered blocks.
 - **UI thread:** while recording, status updates are throttled to about 2 per second.
 - **Analysis:** a background task, started after the session, at below-normal priority.
@@ -196,14 +198,19 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 
 ### 7.1 SteamVR poses
 
-- **Bindings:** Valve's `openvr_api.cs` and `openvr_api.dll` from ValveSoftware/openvr (BSD-3 licence). They're vendored at a pinned version.
+- **Bindings:** Valve's `openvr_api.cs` and `openvr_api.dll` from ValveSoftware/openvr (BSD-3 licence). They're copied into the repo at a pinned version: v2.15.6, in `src/VRCBoxerCoach/OpenVR/`.
 - **App type:** `VRApplication_Background`.
   - It doesn't start SteamVR.
   - If SteamVR isn't running, show "Waiting for SteamVR" and retry every few seconds.
   - The overlay type comes with the VR overlay [LATER].
+- **Is VRChat running?** Ask SteamVR which app is in the headset. VRChat's app key is `steam.app.438100` (U13). Nothing touches VRChat itself.
 - **Coordinates:** `TrackingUniverseStanding` (the same as VRChat).
 - **Sampling:**
   - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
+  - Its "seconds since vsync" can be negative (about −7 ms on the owner's PC), so capture times its sleep from when it sees each new frame, not from that value.
+  - The headset's **refresh rate can change while SteamVR runs** (the owner's headset showed 72 Hz and later 120 Hz). Capture times its sleep from the rate, so the recorder re-reads it twice a second.
+  - On the owner's wireless headset the frame counter goes up once per **VRChat frame**, not once per display refresh: about 38 times a second while VRChat ran at 38 fps on a 120 Hz display. So a recording holds one sample per VRChat frame, and its size depends on VRChat's frame rate.
+  - The frame counter can **jump backwards.** It happened once on the owner's PC: the headset's display or stream reset, and no new frames came for about 2.6 seconds. Capture carries on, but `missedFrames` can't count across a jump. Readers must not assume the counter only goes up; use the frame times.
   - Record **unpredicted** poses (prediction time 0) with timestamps.
   - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
 - **Per device, per frame:**
@@ -231,13 +238,20 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Users must turn OSC on** in VRChat (Action Menu → Options → OSC). If no OSC data arrives, onboarding explains how.
 - **Receiving:** use OSCQuery discovery (the `VRChat.OSCQuery` package, MIT licence) so the app works alongside other OSC apps.
   - Whether VRChat sends to several OSCQuery apps at once is [VERIFY] (U6).
-  - Which OSC library to pair with it is O4.
+  - OSC messages are read with `LucHeart.CoreOSC` (D26).
 - **Read:**
   - `/avatar/change`;
   - `/avatar/eyeheight`;
   - `/avatar/parameters/TrackingType`, `Seated`, `InStation`, `AFK`, `VRMode`.
 - **OSC only sends values when they change,** so read starting values through OSCQuery.
 - **Nothing is sent to VRChat in v1.**
+- **How the app does it** (code in `VRCBoxerCoach/VRChat/VRChatOsc.cs` and `VRCBoxerCoach.Core/VRChat/VRChatOscState.cs`):
+  - OSC and the OSCQuery web server listen on `127.0.0.1` only, on free ports picked at start.
+  - The app lists `/avatar/change` before it advertises itself. VRChat sends every `/avatar` message to apps that list an `/avatar` address. VRChat shows a notice in VR when it starts sending to the app.
+  - Starting values come from VRChat's own OSCQuery service: the one whose name starts with `VRChat-Client-`. The app looks when VRChat starts, then every 10 seconds until it has values.
+  - Values read through OSCQuery arrive as long and double, but over OSC as int and float. Both are written the same way, so the same value never looks like a change.
+  - Advertising uses mDNS on the local network, so **Windows Firewall may ask once**, the first time the app starts. **Either answer works,** because VRChat and the app talk only on the same PC. It was tested with the app blocked. Blocking also keeps other devices on the network from seeing the app.
+  - The Status tab shows "Connected", what VRChat is tracking (from `TrackingType` and `VRMode`) and AFK. Values are only used while VRChat is running in VR.
 
 ### 7.3 VRChat log file
 
@@ -245,7 +259,14 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Reading:**
   - Read it while VRChat runs, opened in shared read mode (never lock it).
   - Handle a new file appearing when VRChat restarts.
-- **World detection:** lines that contain the joined world's ID (e.g. "Joining wrld_…"). The exact format is [VERIFY] (U9).
+  - The app checks for new text once a second, on a background thread. A new file means starting over.
+- **World detection** (U9, verified):
+  - joining: `[Behaviour] Joining wrld_<id>:<instance>`, where `<id>` is a GUID;
+  - leaving: `[Behaviour] OnLeftRoom`.
+  - Only the first `[Behaviour]` in a line counts, so a player's name can't fake an event.
+  - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
+  - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
+  - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
 - **Round events:** unknown until the M3 investigation (Appendix A).
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
@@ -330,6 +351,44 @@ One continuous recording, containing rounds.
   - `poses.bin`: versioned binary frames, compressed.
   - `analysis.json`: the results. Can be regenerated when rules change.
 - **Readers must accept older format versions.** Recordings must survive app updates and channel switches, including downgrades.
+- **Folder name:** the local start time, e.g. `sessions\2026-12-05_20-15-00\`.
+
+**Format v1** (the code is in `VRCBoxerCoach.Core/Recording/`):
+
+- **`session.json`** (`formatVersion: 1`). It's saved when recording starts, so a crash still leaves a usable folder, and again when it stops. It holds:
+  - `appVersion`, `startedAt`, `endedAt` (`null` if the app closed without stopping);
+  - `devices`: every device seen, with `index`, `kind`, `hand`, `model` and `trackingSystem`;
+  - `worldId`: the world the session started in, or the first one joined if it started outside a world;
+  - `events`: changes during the session, in time order, each with `timeMicroseconds`, `name` and `value`:
+    - `world`: the player joined a world (`value` = its ID) or left one (`value` = `""`). The time is when the app noticed, within about 2 seconds;
+    - an OSC address from §7.2, such as `/avatar/parameters/TrackingType`. The time is when the message arrived. `value` is text: `true`/`false`, a number written with a `.` decimal point, or the avatar ID for `/avatar/change`. The values known when recording starts are saved at time 0;
+  - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2);
+  - `performance` (§14), saved when recording stops (`null` before that):
+    - `captureMicroseconds`: `median`, `p99` and `max` time the capture loop spent on one frame;
+    - `appCpuPercent`: the app's CPU use while recording, where 100 means every core busy (Task Manager's scale);
+    - `displayHz`: the headset's refresh rate when recording started;
+    - `vrFrames`: `presented`, `dropped` and `reprojected` frames of the VR game, from SteamVR. `null` if the game restarted during the recording. On a wireless headset `dropped` and `reprojected` stay near 0, because the headset smooths late frames itself, so `presented` divided by the recording's length (VRChat's frame rate) is the useful number.
+
+  Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.
+- **`poses.bin`** is little-endian:
+  - **Header:** `VRCBPOSE` (8 bytes), then the format version (int32, `1`).
+  - **Blocks:** about 2 seconds of frames each, compressed with Brotli. Each block has:
+    - frame count, uncompressed length and compressed length (3 × int32);
+    - then the compressed bytes.
+  - A crash loses at most the last block. Readers stop at the first incomplete block.
+  - **Frame** (inside a block):
+    - time since the start in microseconds (int64);
+    - SteamVR's display frame counter (uint64; it can jump backwards, §7.1);
+    - seconds since that frame's vsync (float32);
+    - a device mask, where bit *n* = device *n* (uint64).
+  - **Device**, for each set bit, in device order:
+    - position (3 × float32, metres);
+    - rotation quaternion x, y, z, w (4 × float32);
+    - velocity (3 × float32);
+    - angular velocity (3 × float32);
+    - SteamVR's tracking result (int16);
+    - flags (byte: 1 = pose valid, 2 = connected).
+  - Everything is in SteamVR's standing space, unpredicted (§7.1).
 
 ### 9.5 Storage [DECIDED]
 
@@ -339,7 +398,8 @@ One continuous recording, containing rounds.
 - **Size cap:** **5 GB by default**, changeable in Settings. Settings shows how much space is used.
 - **Clean-up:** after each session and at startup, delete the oldest **unpinned** sessions until under the cap.
 - **Pinned sessions are never deleted automatically.** If pinned sessions alone exceed the cap, show a warning and delete nothing.
-- **Size estimate:** roughly 260 MB per hour before compression (11 devices × ~52 bytes × 120 Hz). Measure the real figure in M1.
+- **Size estimate:** roughly 260 MB per hour before compression (11 devices × ~52 bytes × 120 Hz). **Measured in M1 (U10):** about 100 MB per hour with 6 devices at 90 Hz, after compression.
+- **Until M6** there's no clean-up. The Status tab's **Open recordings folder** button is the way to delete old test recordings.
 
 ---
 
@@ -440,6 +500,10 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - Beta users also receive newer stable releases.
   - Switching Beta → Main offers two choices: "Switch now" (installs the older stable version) or "Wait until Main catches up".
 - **Timing:** updates download in the background and install at the next app start (R6).
+  - The app checks when it starts and every 4 hours. A **Check now** button on the Status tab checks straight away (D28).
+  - When an update is ready, the Status tab shows a **Restart now** button that installs it straight away (D25).
+  - From M1 on, the button is hidden while recording, so a restart can never cut a session short. **Switch now** and **Check now** are disabled too.
+  - While recording, update checks are skipped and a download in progress is paused. The check runs again when recording stops.
 - **`PACK_ID` never changes** after the first release, because it's the install folder name.
 - **Unsigned:** Windows SmartScreen warns on first install ("More info → Run anyway"). Later updates are downloaded by the app itself.
 
@@ -480,7 +544,7 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - Per-session performance summary:
   - app CPU %;
   - capture timing percentiles;
-  - VR frame timing (dropped and reprojected frame percentiles) — [VERIFY] (U8).
+  - VR frame timing (dropped and reprojected frame percentiles; possible, U8 verified).
 
 ### Never sent
 
@@ -496,17 +560,31 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 
 ---
 
-## 14. Performance [OPEN budget — set in M1]
+## 14. Performance [DECIDED budget — D27]
 
-- **Context:** VRChat is CPU-bound and mostly uses about 2 cores.
+- **Context:** VRChat is CPU-bound. On the owner's PC it used about 3 cores while boxing (M1).
 - **M1 measures, on the owner's PC:**
   - VRChat's CPU use;
   - VRCBoxerCoach's CPU use while recording;
   - capture-loop timing (median and 99th percentile);
   - missed frames;
   - SteamVR frame timing with and without VRCBoxerCoach running (an A/B comparison).
-- **Then:** a budget is proposed from the measurements, and the owner approves it.
-- **Guidelines until the budget is set:**
+- **How:**
+  - each recording saves its own numbers in `session.json` (`performance`, §9.4): capture timing, the app's CPU use and the VR game's dropped and reprojected frames;
+  - the A/B comparison and VRChat's CPU use are measured once, during a test session, with a separate tool on the owner's PC. The app itself never looks at VRChat's process (R5).
+- **Results (M1)** (`v1.1.0-beta.7` on the owner's PC: 16 logical cores, a wireless headset at 120 Hz, VRChat in the boxing world). A/B test on 2026-12-05: about 2.6 minutes boxing with the app closed, then about 2.3 minutes recording. Only the steady boxing stretches are compared; short spells where VRChat ran at up to 120 fps (most likely menus, or the owner opening the app) are left out.
+  - **VRChat's frame rate:** 38.5 fps without the app, 38.9 fps while recording. VRChat's CPU time per frame: 24.9 ms and 24.3 ms. No measurable difference.
+  - **VRChat's CPU use:** about 3.3 cores without the app and 3.1 while recording. The whole PC: 45.5% and 44.7%.
+  - **VRCBoxerCoach while recording:** 0.54% of the PC (about 0.09 of one core). Capture took 36 µs per frame (median), 66 µs at the 99th percentile and 258 µs at most. No missed frames, no dropped frames, 0 bytes allocated.
+  - VRChat is the limit, not the app: it needed about 25 ms of CPU per frame, so it ran at about 40 fps on a 120 Hz headset.
+  - SteamVR counted 0 reprojected and 1 dropped frame in total, even at 38 fps: the wireless headset smooths late frames itself. Frame rate is the useful measure on this headset.
+- **Budget (D27), while recording:**
+  - the app uses at most **1% of the whole PC** on average;
+  - capture takes at most **0.5 ms per frame** at the 99th percentile;
+  - **no missed frames** caused by the app;
+  - **no measurable drop** in VRChat's frame rate;
+  - the capture thread stays at **normal priority**.
+- **Guidelines:**
   - no GPU work beyond the normal WPF window;
   - no memory allocation in the capture loop;
   - disk writes buffered on the writer thread;
@@ -538,11 +616,11 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - **Approved:**
   - Velopack (MIT);
   - OpenVR bindings (BSD-3);
-  - VRChat.OSCQuery (MIT);
+  - VRChat.OSCQuery (MIT), with the packages it needs: MeaMod.DNS, Newtonsoft.Json and Microsoft.Extensions.Logging.Abstractions (all MIT);
+  - LucHeart.CoreOSC (MIT) for OSC messages (D26);
   - Sentry .NET SDK (MIT);
   - xUnit.
 - **Need the owner's approval:**
-  - OSC library (O4);
   - charting library (O5);
   - anything else.
 - **Secrets:** none in the repo. CI uses only the built-in `GITHUB_TOKEN`.
@@ -569,6 +647,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - a following beta installs automatically on the next start;
   - the first stable release, `v1.0.0`, is made from the M0 app (D20);
   - the channel switch works in both directions.
+- **Done** on 2026-12-05. The owner tested every point above.
 
 ### M1 — Capture and measurement
 
@@ -579,8 +658,9 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - log watcher with world detection (§7.3);
   - manual Start/Stop;
   - performance measurement (§14).
-- **Resolves:** U6, U7, U9, U10, plus the recording size; proposes O3.
+- **Resolves:** U6, U8, U9, U10 and U13; proposes O3. (U7 needs the parity world, so it's resolved in M2.)
 - **Done when:** the owner records a real session in the boxing world, the app shows the devices and world correctly, and the performance numbers are reported.
+- **Done** on 2026-12-05. The owner recorded boxing sessions with `v1.1.0-beta.5` to `beta.7`, and the A/B test gave the performance numbers (§14).
 
 ### M2 — Parity world and report
 
@@ -648,13 +728,54 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 |
 | U4 | Scale formula in height mode and arm-span mode | Parity world | M2 |
 | U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Test with and without the flag | M2 |
-| U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 |
+| U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 — **verified**, see below |
 | U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
-| U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 |
-| U9 | The exact log line format for world joins | Read a real log | M1 |
-| U10 | Real recording size per hour | Measure | M1 |
+| U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 — **verified**, see below |
+| U9 | The exact log line format for world joins | Read a real log | M1 — **verified**, see below |
+| U10 | Real recording size per hour | Measure | M1 — **measured**, see below |
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
-| U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 |
+| U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 — **verified**, see below |
+| U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 — **verified**, see below |
+
+### Results
+
+**U9 — verified in M1** (the owner's last 3 VRChat logs, checked on their PC; only line shapes and counts were looked at, never names or IDs):
+
+- Joining a world: `<date> <time> Debug - [Behaviour] Joining wrld_<id>:<instance>`. All 11 joins matched, with `<id>` a GUID.
+- Leaving a world: `[Behaviour] OnLeftRoom`, with nothing after it.
+- `Destination set: wrld_…` lines come just before each join; they aren't needed.
+
+**U6 — verified in M1** (`v1.1.0-beta.6`, the owner's VR test): the owner ran a second OSC app at the same time. Both worked, and the app's recording got VRChat's values throughout. It wasn't checked whether the other app found VRChat through OSCQuery or VRChat's fixed port 9001. Either way they run side by side, which is what §7.2 needs.
+
+**U10 — measured in M1** (`v1.1.0-beta.5` and `beta.6`, 6 devices, the owner's boxing sessions; only sizes and frame times were read):
+
+- About 317 bytes per frame after compression. Brotli saves only about 12%, because pose numbers change every frame.
+- That's about **100 MB per hour at 90 frames a second**, 140 MB at 120 and 165 MB at 144. The real sessions ran at 68–76 frames a second, so they came to 77–87 MB per hour.
+- 11 devices at 120 Hz would be about 240 MB per hour. That's close to the 260 MB estimate in §9.5, because compression saves so little.
+
+**U1 — first look in M1, not yet verified** (`v1.1.0-beta.6`): `TrackingType` was 6 (full body). Each avatar load, including the reload after joining a world, dipped it to 2 for 0.05–0.16 s and then back to 6. Once, with no avatar load, it did the same, most likely during the owner's recalibration. M2 confirms this with a deliberate calibration test.
+
+**U8 — verified in M1** (a prototype on the owner's PC, with SteamVR and VRChat running):
+
+- A background SteamVR app can use the compositor. `GetCumulativeStats` gives running totals for the app in the headset: its process ID and its presented, dropped and reprojected frames. `GetFrameTimings` works too.
+- The totals belong to whichever app is in the headset, so a difference between two readings only counts if the process ID is the same. The recorder saves `vrFrames` as `null` otherwise.
+
+**U13 — verified in M1** (`v1.1.0-beta.2`, the owner's VR test): with VRChat in the headset, the Status tab showed "Running in VR"; after quitting VRChat it showed "Not running in VR". Steam's VR app list also names `steam.app.438100` as VRChat.
+
+**U12 — verified in M0** (`v1.0.0-beta.1`, `v1.0.0-beta.2`, `v1.0.0`, `v1.1.0-beta.1`):
+
+- `vpk download` with no previous release works. The first beta was packed without error.
+- `--merge` adds Velopack's files to the release semantic-release made. No duplicate releases.
+- Installers are named `VRCBoxerCoach-beta-Setup.exe` and `VRCBoxerCoach-stable-Setup.exe`.
+- Later releases include a small delta package, so updates don't download the whole app.
+- A Main release is marked **Latest**, and CI then fast-forwards `beta` to its tag.
+- The owner tested on a real install:
+  - a beta installs from its Setup.exe;
+  - the next beta installs on the next start;
+  - choosing Main while on a newer beta waits for Main;
+  - **Switch now** installs Main's older version;
+  - choosing Beta again brings the beta back.
+- **Known limit:** Velopack reads only the 10 newest GitHub releases. If more than 10 betas are published after the last Main release, the app can't see Main from Beta, so **Switch now** isn't offered until Main has a newer release. Nothing breaks; the user just waits. Avoid it by promoting to Main before 10 betas pile up (RELEASING.md).
 
 ---
 
@@ -664,8 +785,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 |---|---|---|
 | O1 | App name and GitHub `OWNER/REPO` | **Resolved:** D19. |
 | O2 | Boxing world display name for the UI | The world ID is known. |
-| O3 | CPU budget and capture-thread priority | After the M1 measurements. |
-| O4 | OSC library, or a tiny built-in parser | Compare licence, size and simplicity. |
+| O3 | CPU budget and capture-thread priority | **Resolved:** D27. |
+| O4 | OSC library, or a tiny built-in parser | **Resolved:** D26. |
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
 | O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
 | O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |
@@ -704,6 +825,10 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D22 | `.slnx` solution file | Short and readable, the .NET 10 default, and supported by current tools and Dependabot. |
 | D23 | Dependabot: one grouped PR a month for NuGet and one for CI actions, into `beta`. Alerts on; automatic security PRs off | Fewer PRs to review. Security PRs target the default branch (`main`), which would skip beta. |
 | D24 | Code stays plain and readable; comments are short and simple | Owner's choice: the owner should be able to follow the code. |
+| D25 | A **Restart now** button installs a downloaded update straight away. Never automatic, and hidden while recording | Owner's request: no need to wait for the next start. Still never interrupts a session (R6). |
+| D26 | OSC messages are read with the `LucHeart.CoreOSC` NuGet package (MIT), not a built-in parser | Owner's choice (O4). MIT, no other dependencies, kept up to date, and already used by VRChat OSC tools. |
+| D27 | Budget while recording: at most 1% of the whole PC on average, capture at most 0.5 ms per frame at the 99th percentile, no missed frames, no measurable drop in VRChat's frame rate. The capture thread stays at normal priority | Owner's choice (O3), from the M1 A/B test (§14): the app used 0.54% of the PC and 0.07 ms per frame, missed no frames and didn't slow VRChat. |
+| D28 | A **Check now** button checks for updates straight away. Disabled while recording | Owner's request: no need to wait up to 4 hours or restart the app to find a new version. |
 
 ---
 

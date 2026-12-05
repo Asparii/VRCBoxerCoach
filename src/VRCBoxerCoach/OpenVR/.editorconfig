@@ -1,0 +1,3 @@
+# Valve's file, kept unchanged. Treat it as generated so our code rules don't apply to it.
+[openvr_api.cs]
+generated_code = true

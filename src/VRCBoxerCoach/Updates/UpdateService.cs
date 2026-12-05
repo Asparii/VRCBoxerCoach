@@ -96,4 +96,18 @@ public sealed class UpdateService
         manager.ApplyUpdatesAndRestart(update.TargetFullRelease, restartArgs: null); // exits the app
         return true;
     }
+
+    /// <summary>
+    /// Installs the downloaded update now and restarts the app. Only call this from an explicit
+    /// user choice ("Restart now"). Returns false if no update is waiting.
+    /// </summary>
+    public bool RestartToInstallUpdate()
+    {
+        UpdateManager manager = Manager(UpdateChannel.Stable);
+        VelopackAsset? pending = manager.UpdatePendingRestart;
+        if (pending is null) return false;
+
+        manager.ApplyUpdatesAndRestart(pending, restartArgs: null); // exits the app
+        return true;
+    }
 }

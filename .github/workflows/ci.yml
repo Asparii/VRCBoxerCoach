@@ -103,6 +103,7 @@ jobs:
       CHANNEL: ${{ needs.release.outputs.channel }}
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
+      RUNTIME: win-x64 # also tells vpk to bundle its 64-bit Update.exe and stub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,7 +128,7 @@ jobs:
       - name: Build
         run: >-
           dotnet publish "$APP_PROJECT"
-          --configuration Release --runtime win-x64 --self-contained
+          --configuration Release --runtime "$RUNTIME" --self-contained
           -p:Version="$VERSION" --output publish
 
       # vpk must match the Velopack library version, so read it from the project file.
@@ -161,7 +162,7 @@ jobs:
           gh release view "$TAG" --json body --jq .body > release-notes.md
 
           vpk pack --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish \
-            --mainExe "$MAIN_EXE" --channel "$CHANNEL" --releaseNotes release-notes.md
+            --mainExe "$MAIN_EXE" --channel "$CHANNEL" --runtime "$RUNTIME" --releaseNotes release-notes.md
 
       - name: Attach to the GitHub release
         run: |

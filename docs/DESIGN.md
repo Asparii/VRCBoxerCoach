@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M1 — not started.
+- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list. Next: recording (format v1).
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -197,11 +197,12 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 
 ### 7.1 SteamVR poses
 
-- **Bindings:** Valve's `openvr_api.cs` and `openvr_api.dll` from ValveSoftware/openvr (BSD-3 licence). They're vendored at a pinned version.
+- **Bindings:** Valve's `openvr_api.cs` and `openvr_api.dll` from ValveSoftware/openvr (BSD-3 licence). They're copied into the repo at a pinned version: v2.15.6, in `src/VRCBoxerCoach/OpenVR/`.
 - **App type:** `VRApplication_Background`.
   - It doesn't start SteamVR.
   - If SteamVR isn't running, show "Waiting for SteamVR" and retry every few seconds.
   - The overlay type comes with the VR overlay [LATER].
+- **Is VRChat running?** Ask SteamVR which app is in the headset. VRChat's app key is `steam.app.438100` (U13). Nothing touches VRChat itself.
 - **Coordinates:** `TrackingUniverseStanding` (the same as VRChat).
 - **Sampling:**
   - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
@@ -246,7 +247,9 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Reading:**
   - Read it while VRChat runs, opened in shared read mode (never lock it).
   - Handle a new file appearing when VRChat restarts.
-- **World detection:** lines that contain the joined world's ID (e.g. "Joining wrld_…"). The exact format is [VERIFY] (U9).
+- **World detection** (U9, verified):
+  - joining: `[Behaviour] Joining wrld_<id>:<instance>`, where `<id>` is a GUID;
+  - leaving: `[Behaviour] OnLeftRoom`.
 - **Round events:** unknown until the M3 investigation (Appendix A).
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
@@ -583,7 +586,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - log watcher with world detection (§7.3);
   - manual Start/Stop;
   - performance measurement (§14).
-- **Resolves:** U6, U7, U9, U10, plus the recording size; proposes O3.
+- **Resolves:** U6, U8, U9, U10 and U13; proposes O3. (U7 needs the parity world, so it's resolved in M2.)
 - **Done when:** the owner records a real session in the boxing world, the app shows the devices and world correctly, and the performance numbers are reported.
 
 ### M2 — Parity world and report
@@ -655,12 +658,19 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 |
 | U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
 | U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 |
-| U9 | The exact log line format for world joins | Read a real log | M1 |
+| U9 | The exact log line format for world joins | Read a real log | M1 — **verified**, see below |
 | U10 | Real recording size per hour | Measure | M1 |
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
 | U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 — **verified**, see below |
+| U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 |
 
 ### Results
+
+**U9 — verified in M1** (the owner's last 3 VRChat logs, checked on their PC; only line shapes and counts were looked at, never names or IDs):
+
+- Joining a world: `<date> <time> Debug - [Behaviour] Joining wrld_<id>:<instance>`. All 11 joins matched, with `<id>` a GUID.
+- Leaving a world: `[Behaviour] OnLeftRoom`, with nothing after it.
+- `Destination set: wrld_…` lines come just before each join; they aren't needed.
 
 **U12 — verified in M0** (`v1.0.0-beta.1`, `v1.0.0-beta.2`, `v1.0.0`, `v1.1.0-beta.1`):
 
@@ -686,7 +696,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | O1 | App name and GitHub `OWNER/REPO` | **Resolved:** D19. |
 | O2 | Boxing world display name for the UI | The world ID is known. |
 | O3 | CPU budget and capture-thread priority | After the M1 measurements. |
-| O4 | OSC library, or a tiny built-in parser | Compare licence, size and simplicity. |
+| O4 | OSC library, or a tiny built-in parser | **Partly resolved:** the owner chose a NuGet library. Which one is still to be picked. |
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
 | O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
 | O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |

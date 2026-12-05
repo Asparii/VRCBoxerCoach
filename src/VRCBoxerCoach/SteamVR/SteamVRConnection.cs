@@ -23,15 +23,23 @@ public sealed class SteamVRConnection : IDisposable
     private long _nextRetry;
     private uint _sceneProcessId;
 
-    public bool IsConnected => _system is not null;
+    /// <summary>SteamVR's interface while connected, for recording.</summary>
+    public CVRSystem? System => _system;
     public string Status { get; private set; } = "Waiting for SteamVR…";
     public bool IsVRChatRunning { get; private set; }
     public IReadOnlyList<TrackedDevice> Devices { get; private set; } = [];
+
+    /// <summary>
+    /// SteamVR is closing and wants the app to let go. Stop anything using <see cref="System"/>,
+    /// then call <see cref="Disconnect"/>.
+    /// </summary>
+    public bool QuitRequested { get; private set; }
 
     /// <summary>Returns true when something shown on screen has changed.</summary>
     public bool Update()
     {
         if (_system is null) return TryConnect();
+        if (QuitRequested) return false;
 
         bool devicesChanged = false;
         var vrEvent = new VREvent_t();
@@ -41,7 +49,7 @@ public sealed class SteamVRConnection : IDisposable
             switch ((EVREventType)vrEvent.eventType)
             {
                 case EVREventType.VREvent_Quit:
-                    Disconnect(AfterQuitMilliseconds);
+                    QuitRequested = true;
                     return true;
                 case EVREventType.VREvent_TrackedDeviceActivated:
                 case EVREventType.VREvent_TrackedDeviceDeactivated:
@@ -57,10 +65,21 @@ public sealed class SteamVRConnection : IDisposable
         return devicesChanged || vrchatChanged;
     }
 
-    public void Dispose()
+    public void Disconnect()
     {
-        if (_system is not null) Disconnect(0);
+        if (_system is null) return;
+
+        OpenVR.Shutdown();
+        _system = null;
+        _sceneProcessId = 0;
+        _nextRetry = Environment.TickCount64 + (QuitRequested ? AfterQuitMilliseconds : RetryMilliseconds);
+        QuitRequested = false;
+        Status = "Waiting for SteamVR…";
+        IsVRChatRunning = false;
+        Devices = [];
     }
+
+    public void Dispose() => Disconnect();
 
     private bool TryConnect()
     {
@@ -93,17 +112,6 @@ public sealed class SteamVRConnection : IDisposable
         Devices = ReadDevices();
         UpdateVRChatRunning();
         return true;
-    }
-
-    private void Disconnect(int retryDelayMilliseconds)
-    {
-        OpenVR.Shutdown();
-        _system = null;
-        _sceneProcessId = 0;
-        _nextRetry = Environment.TickCount64 + retryDelayMilliseconds;
-        Status = "Waiting for SteamVR…";
-        IsVRChatRunning = false;
-        Devices = [];
     }
 
     private List<TrackedDevice> ReadDevices()

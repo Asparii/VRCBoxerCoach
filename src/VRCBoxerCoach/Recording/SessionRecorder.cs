@@ -1,0 +1,264 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Numerics;
+using Valve.VR;
+using VRCBoxerCoach.Core.Recording;
+using VRCBoxerCoach.Core.Tracking;
+
+namespace VRCBoxerCoach.Recording;
+
+/// <summary>
+/// Records a session into its own folder. A capture thread reads every device once per headset frame;
+/// a writer thread compresses and saves the frames, so capture never waits for the disk.
+/// Start and stop from the UI thread.
+/// </summary>
+public sealed class SessionRecorder
+{
+    private const int RingFrames = 1024;     // about 7 seconds at 144 Hz
+    private const int FramesPerBlock = 256;  // about 2 seconds; a crash loses at most this much
+
+    private readonly FrameRing _ring = new(RingFrames);
+    private CVRSystem? _system;
+    private SessionInfo _session = new();
+    private FileStream? _poseStream;
+    private Thread? _captureThread;
+    private Thread? _writerThread;
+    private Task? _stopping;
+    private volatile bool _stopRequested;
+    private ulong _deviceMask;
+    private long _startTimestamp;
+    private double _framePeriod;
+
+    // Changed by the capture or writer thread, read by the UI thread.
+    private long _frames;
+    private long _missedFrames;
+    private long _droppedFrames;
+    private long _allocatedBytes;
+    private long _bytesWritten;
+    private volatile string? _error;
+
+    public bool IsRecording { get; private set; }
+    public string? FolderPath { get; private set; }
+    public TimeSpan Elapsed => Stopwatch.GetElapsedTime(_startTimestamp);
+    public long BytesWritten => Volatile.Read(ref _bytesWritten);
+
+    /// <summary>Set if saving failed. Stop the recording when this appears.</summary>
+    public string? Error => _error;
+
+    /// <summary>The last finished session, for showing a summary.</summary>
+    public SessionInfo? LastSession { get; private set; }
+
+    public async Task StartAsync(CVRSystem system, IReadOnlyList<TrackedDevice> devices, string appVersion)
+    {
+        if (IsRecording) return;
+
+        string folder = NewSessionFolder();
+        _session = new SessionInfo { AppVersion = appVersion, StartedAt = DateTimeOffset.Now, Devices = [.. devices] };
+        // Save straight away, so the folder makes sense even if the app closes unexpectedly.
+        await SessionFile.SaveAsync(Path.Combine(folder, SessionFile.FileName), _session);
+        _poseStream = new FileStream(Path.Combine(folder, PoseFile.FileName), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+
+        FolderPath = folder;
+        _system = system;
+        _deviceMask = MaskOf(devices);
+        _framePeriod = 1.0 / DisplayFrequency(system);
+        _frames = _missedFrames = _droppedFrames = _allocatedBytes = _bytesWritten = 0;
+        _error = null;
+        _stopping = null;
+        _stopRequested = false;
+        _startTimestamp = Stopwatch.GetTimestamp();
+
+        // Capture starts first: the writer stops once capture has stopped and the ring is empty.
+        _captureThread = new Thread(CaptureLoop) { Name = "Pose capture", IsBackground = true };
+        _writerThread = new Thread(WriteLoop) { Name = "Pose writer", IsBackground = true, Priority = ThreadPriority.BelowNormal };
+        _captureThread.Start();
+        _writerThread.Start();
+        IsRecording = true;
+    }
+
+    /// <summary>Call when devices turn on or off, so new ones are recorded too.</summary>
+    public void UpdateDevices(IReadOnlyList<TrackedDevice> devices)
+    {
+        if (!IsRecording) return;
+
+        Volatile.Write(ref _deviceMask, MaskOf(devices));
+        foreach (TrackedDevice device in devices)
+        {
+            _session.Devices.RemoveAll(d => d.Index == device.Index);
+            _session.Devices.Add(device);
+        }
+    }
+
+    /// <summary>Stops recording and saves everything.</summary>
+    public Task StopAsync()
+    {
+        if (!IsRecording) return Task.CompletedTask;
+
+        // If a stop is already under way, wait for that one.
+        return _stopping ??= StopAndSaveAsync();
+    }
+
+    private async Task StopAndSaveAsync()
+    {
+        try
+        {
+            _stopRequested = true;
+            await Task.Run(() =>
+            {
+                _captureThread!.Join();
+                _writerThread!.Join();
+            });
+
+            _session.EndedAt = DateTimeOffset.Now;
+            _session.Capture = new CaptureStats
+            {
+                Frames = _frames,
+                MissedFrames = _missedFrames,
+                DroppedFrames = _droppedFrames,
+                AllocatedBytes = _allocatedBytes,
+            };
+            LastSession = _session;
+            await SessionFile.SaveAsync(Path.Combine(FolderPath!, SessionFile.FileName), _session);
+        }
+        finally
+        {
+            IsRecording = false;
+            _system = null;
+        }
+    }
+
+    private void CaptureLoop()
+    {
+        CVRSystem system = _system!;
+        var openVRPoses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
+        using var timer = new PreciseTimer();
+        float secondsSinceVsync = 0;
+        ulong vsyncFrame = 0;
+        ulong lastVsyncFrame = 0;
+        long allocatedAtStart = GC.GetAllocatedBytesForCurrentThread();
+
+        // Nothing in this loop may allocate memory (DESIGN.md R2). AllocatedBytes checks that.
+        while (!_stopRequested)
+        {
+            if (!system.GetTimeSinceLastVsync(ref secondsSinceVsync, ref vsyncFrame) || vsyncFrame == lastVsyncFrame)
+            {
+                timer.Wait(0.0005); // the next frame hasn't started yet
+                continue;
+            }
+
+            if (lastVsyncFrame != 0 && vsyncFrame > lastVsyncFrame + 1)
+                _missedFrames += (long)(vsyncFrame - lastVsyncFrame - 1);
+            lastVsyncFrame = vsyncFrame;
+
+            // Unpredicted poses (0 seconds ahead), in standing space like VRChat (DESIGN.md §7.1).
+            system.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, 0, openVRPoses);
+            long now = Stopwatch.GetTimestamp();
+            ulong mask = Volatile.Read(ref _deviceMask);
+
+            if (_ring.TryStartWrite(out Span<DevicePose> poses))
+            {
+                for (int device = 0; device < FrameRing.MaxDevices; device++)
+                {
+                    if ((mask & (1UL << device)) != 0) poses[device] = ToDevicePose(openVRPoses[device]);
+                }
+                long microseconds = Stopwatch.GetElapsedTime(_startTimestamp, now).Ticks / TimeSpan.TicksPerMicrosecond;
+                _ring.FinishWrite(new FrameInfo(microseconds, vsyncFrame, secondsSinceVsync, mask));
+                _frames++;
+            }
+            else
+            {
+                _droppedFrames++;
+            }
+
+            // Sleep until just after the next frame starts.
+            timer.Wait(Math.Max(_framePeriod - secondsSinceVsync + 0.0005, 0.0005));
+        }
+
+        _allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocatedAtStart;
+    }
+
+    private void WriteLoop()
+    {
+        try
+        {
+            var file = new PoseFileWriter(_poseStream!);
+            bool captureRunning = true;
+            while (captureRunning)
+            {
+                // Check before reading, so frames added just before capture stopped are still saved.
+                captureRunning = _captureThread!.IsAlive;
+
+                while (_ring.TryRead(out FrameInfo info, out ReadOnlySpan<DevicePose> poses))
+                {
+                    file.AddFrame(info, poses);
+                    _ring.FinishRead();
+                    if (file.BufferedFrames >= FramesPerBlock) file.WriteBlock();
+                }
+                Volatile.Write(ref _bytesWritten, file.BytesWritten);
+
+                if (captureRunning) Thread.Sleep(100);
+            }
+
+            file.WriteBlock();
+            Volatile.Write(ref _bytesWritten, file.BytesWritten);
+        }
+        catch (Exception ex)
+        {
+            _error = $"Couldn't save the recording. {ex.Message}";
+
+            // Throw away what's left, so the next recording starts with an empty ring.
+            while (_captureThread!.IsAlive)
+            {
+                while (_ring.TryRead(out _, out _)) _ring.FinishRead();
+                Thread.Sleep(100);
+            }
+            while (_ring.TryRead(out _, out _)) _ring.FinishRead();
+        }
+        finally
+        {
+            _poseStream!.Dispose();
+        }
+    }
+
+    private static DevicePose ToDevicePose(in TrackedDevicePose_t pose)
+    {
+        HmdMatrix34_t m = pose.mDeviceToAbsoluteTracking;
+        var rows = new Matrix4x4(m.m0, m.m1, m.m2, m.m3, m.m4, m.m5, m.m6, m.m7, m.m8, m.m9, m.m10, m.m11, 0, 0, 0, 1);
+        (Vector3 position, Quaternion rotation) = PoseMath.FromOpenVR(rows);
+
+        return new DevicePose(
+            position,
+            rotation,
+            new Vector3(pose.vVelocity.v0, pose.vVelocity.v1, pose.vVelocity.v2),
+            new Vector3(pose.vAngularVelocity.v0, pose.vAngularVelocity.v1, pose.vAngularVelocity.v2),
+            (short)pose.eTrackingResult,
+            pose.bPoseIsValid,
+            pose.bDeviceIsConnected);
+    }
+
+    private static ulong MaskOf(IReadOnlyList<TrackedDevice> devices)
+    {
+        ulong mask = 0;
+        foreach (TrackedDevice device in devices) mask |= 1UL << device.Index;
+        return mask;
+    }
+
+    private static double DisplayFrequency(CVRSystem system)
+    {
+        var error = ETrackedPropertyError.TrackedProp_Success;
+        float hertz = system.GetFloatTrackedDeviceProperty(
+            OpenVR.k_unTrackedDeviceIndex_Hmd, ETrackedDeviceProperty.Prop_DisplayFrequency_Float, ref error);
+        return error == ETrackedPropertyError.TrackedProp_Success && hertz > 0 ? hertz : 90;
+    }
+
+    private static string NewSessionFolder()
+    {
+        string name = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+        string path = Path.Combine(AppPaths.SessionsFolder, name);
+        for (int n = 2; Directory.Exists(path); n++) path = Path.Combine(AppPaths.SessionsFolder, $"{name}_{n}");
+
+        Directory.CreateDirectory(path);
+        return path;
+    }
+}

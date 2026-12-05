@@ -25,6 +25,13 @@ public sealed class SessionFileTests : IDisposable
             WorldId = "wrld_056ab5d5-e054-4ea7-ad85-dedc734ed7b5",
             Events = [new SessionEvent(1_500_000, "world", "wrld_056ab5d5-e054-4ea7-ad85-dedc734ed7b5")],
             Capture = new CaptureStats { Frames = 216_000, MissedFrames = 3, DroppedFrames = 0, AllocatedBytes = 0 },
+            Performance = new PerformanceStats
+            {
+                CaptureMicroseconds = new TimingSummary(40, 120, 900),
+                AppCpuPercent = 0.4,
+                DisplayHz = 72,
+                VRFrames = new VRFrameCounts(216_000, 12, 30),
+            },
         };
 
         await SessionFile.SaveAsync(SessionPath, info);
@@ -36,7 +43,23 @@ public sealed class SessionFileTests : IDisposable
         Assert.Equal(info.WorldId, loaded.WorldId);
         Assert.Equal(info.Events, loaded.Events);
         Assert.Equal(3, loaded.Capture.MissedFrames);
+        Assert.Equal(new TimingSummary(40, 120, 900), loaded.Performance?.CaptureMicroseconds);
+        Assert.Equal(new VRFrameCounts(216_000, 12, 30), loaded.Performance?.VRFrames);
+        Assert.Equal(72, loaded.Performance?.DisplayHz);
         Assert.Equal(["session.json"], Directory.GetFiles(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public async Task An_older_session_without_performance_numbers_still_loads()
+    {
+        await File.WriteAllTextAsync(SessionPath,
+            """{ "formatVersion": 1, "capture": { "frames": 10 } }""",
+            TestContext.Current.CancellationToken);
+
+        SessionInfo loaded = await SessionFile.LoadAsync(SessionPath);
+
+        Assert.Equal(10, loaded.Capture.Frames);
+        Assert.Null(loaded.Performance);
     }
 
     [Fact]

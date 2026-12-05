@@ -25,6 +25,9 @@ public sealed class SessionInfo
     public List<SessionEvent> Events { get; set; } = [];
 
     public CaptureStats Capture { get; set; } = new();
+
+    /// <summary>How much the recording cost (DESIGN.md §14). Null if the app stopped before it was measured.</summary>
+    public PerformanceStats? Performance { get; set; }
 }
 
 /// <param name="TimeMicroseconds">Time since the recording started, on the same clock as the poses.</param>
@@ -47,3 +50,25 @@ public sealed class CaptureStats
     /// </summary>
     public long AllocatedBytes { get; set; }
 }
+
+public sealed class PerformanceStats
+{
+    /// <summary>Time capture spent on each frame: reading the poses and handing them to the writer.</summary>
+    public TimingSummary CaptureMicroseconds { get; set; } = new(0, 0, 0);
+
+    /// <summary>The app's CPU use while recording, as Task Manager shows it (100 = every core busy).</summary>
+    public double AppCpuPercent { get; set; }
+
+    /// <summary>The headset's refresh rate when recording started.</summary>
+    public double DisplayHz { get; set; }
+
+    /// <summary>SteamVR's frame counts for VRChat while recording. Null if SteamVR didn't give them or VRChat restarted.</summary>
+    public VRFrameCounts? VRFrames { get; set; }
+}
+
+public sealed record TimingSummary(long Median, long P99, long Max);
+
+/// <param name="Presented">Frames SteamVR showed in the headset.</param>
+/// <param name="Dropped">Times SteamVR had to show the previous frame again because VRChat's was late.</param>
+/// <param name="Reprojected">Frames SteamVR had to adjust because VRChat's was late.</param>
+public sealed record VRFrameCounts(long Presented, long Dropped, long Reprojected);

@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1); world detection from VRChat's log; OSC. Next: performance measurement.
+- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1); world detection from VRChat's log; OSC; a performance summary in each recording. Next: the A/B performance test with the owner, then the CPU budget (O3).
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -207,6 +207,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Sampling:**
   - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
   - Its "seconds since vsync" can be negative (about −7 ms on the owner's PC), so capture times its sleep from when it sees each new frame, not from that value.
+  - The headset's **refresh rate can change while SteamVR runs** (the owner's headset showed 72 Hz and later 120 Hz). Capture times its sleep from the rate, so the recorder re-reads it twice a second.
   - The frame counter can **jump backwards.** It happened once on the owner's PC: the headset's display or stream reset, and no new frames came for about 2.6 seconds. Capture carries on, but `missedFrames` can't count across a jump. Readers must not assume the counter only goes up; use the frame times.
   - Record **unpredicted** poses (prediction time 0) with timestamps.
   - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
@@ -359,7 +360,12 @@ One continuous recording, containing rounds.
   - `events`: changes during the session, in time order, each with `timeMicroseconds`, `name` and `value`:
     - `world`: the player joined a world (`value` = its ID) or left one (`value` = `""`). The time is when the app noticed, within about 2 seconds;
     - an OSC address from §7.2, such as `/avatar/parameters/TrackingType`. The time is when the message arrived. `value` is text: `true`/`false`, a number written with a `.` decimal point, or the avatar ID for `/avatar/change`. The values known when recording starts are saved at time 0;
-  - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2).
+  - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2);
+  - `performance` (§14), saved when recording stops (`null` before that):
+    - `captureMicroseconds`: `median`, `p99` and `max` time the capture loop spent on one frame;
+    - `appCpuPercent`: the app's CPU use while recording, where 100 means every core busy (Task Manager's scale);
+    - `displayHz`: the headset's refresh rate when recording started;
+    - `vrFrames`: `presented`, `dropped` and `reprojected` frames of the VR game, from SteamVR. `null` if the game restarted during the recording.
 
   Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.
 - **`poses.bin`** is little-endian:
@@ -535,7 +541,7 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - Per-session performance summary:
   - app CPU %;
   - capture timing percentiles;
-  - VR frame timing (dropped and reprojected frame percentiles) — [VERIFY] (U8).
+  - VR frame timing (dropped and reprojected frame percentiles; possible, U8 verified).
 
 ### Never sent
 
@@ -560,6 +566,9 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - capture-loop timing (median and 99th percentile);
   - missed frames;
   - SteamVR frame timing with and without VRCBoxerCoach running (an A/B comparison).
+- **How:**
+  - each recording saves its own numbers in `session.json` (`performance`, §9.4): capture timing, the app's CPU use and the VR game's dropped and reprojected frames;
+  - the A/B comparison and VRChat's CPU use are measured once, during a test session, with a separate tool on the owner's PC. The app itself never looks at VRChat's process (R5).
 - **Then:** a budget is proposed from the measurements, and the owner approves it.
 - **Guidelines until the budget is set:**
   - no GPU work beyond the normal WPF window;
@@ -706,7 +715,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Test with and without the flag | M2 |
 | U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 — **verified**, see below |
 | U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
-| U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 |
+| U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 — **verified**, see below |
 | U9 | The exact log line format for world joins | Read a real log | M1 — **verified**, see below |
 | U10 | Real recording size per hour | Measure | M1 — **measured**, see below |
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
@@ -730,6 +739,11 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - 11 devices at 120 Hz would be about 240 MB per hour. That's close to the 260 MB estimate in §9.5, because compression saves so little.
 
 **U1 — first look in M1, not yet verified** (`v1.1.0-beta.6`): `TrackingType` was 6 (full body). Each avatar load, including the reload after joining a world, dipped it to 2 for 0.05–0.16 s and then back to 6. Once, with no avatar load, it did the same, most likely during the owner's recalibration. M2 confirms this with a deliberate calibration test.
+
+**U8 — verified in M1** (a prototype on the owner's PC, with SteamVR and VRChat running):
+
+- A background SteamVR app can use the compositor. `GetCumulativeStats` gives running totals for the app in the headset: its process ID and its presented, dropped and reprojected frames. `GetFrameTimings` works too.
+- The totals belong to whichever app is in the headset, so a difference between two readings only counts if the process ID is the same. The recorder saves `vrFrames` as `null` otherwise.
 
 **U13 — verified in M1** (`v1.1.0-beta.2`, the owner's VR test): with VRChat in the headset, the Status tab showed "Running in VR"; after quitting VRChat it showed "Not running in VR". Steam's VR app list also names `steam.app.438100` as VRChat.
 

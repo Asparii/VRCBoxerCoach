@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M0 — in progress. The repo and its one-time settings are done. Next: the app skeleton.
+- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, and the app skeleton with self-update. Next: the update channel setting.
 - **Last updated:** 2026-12-05.
 
 Update this section in the PR that finishes each milestone.
@@ -442,7 +442,6 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - **Timing:** updates download in the background and install at the next app start (R6).
 - **`PACK_ID` never changes** after the first release, because it's the install folder name.
 - **Unsigned:** Windows SmartScreen warns on first install ("More info → Run anyway"). Later updates are downloaded by the app itself.
-- **Starter files:** `UpdateService.cs` and `Program.cs` were drafted before this doc and haven't been compiled yet. Make them build in M0.
 
 ---
 

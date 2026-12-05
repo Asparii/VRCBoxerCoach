@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1). Next: world detection from VRChat's log.
+- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1); world detection from VRChat's log. Next: OSC.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -248,9 +248,14 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Reading:**
   - Read it while VRChat runs, opened in shared read mode (never lock it).
   - Handle a new file appearing when VRChat restarts.
+  - The app checks for new text once a second, on a background thread. A new file means starting over.
 - **World detection** (U9, verified):
   - joining: `[Behaviour] Joining wrld_<id>:<instance>`, where `<id>` is a GUID;
   - leaving: `[Behaviour] OnLeftRoom`.
+  - Only the first `[Behaviour]` in a line counts, so a player's name can't fake an event.
+  - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
+  - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
+  - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
 - **Round events:** unknown until the M3 investigation (Appendix A).
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
@@ -342,8 +347,10 @@ One continuous recording, containing rounds.
 - **`session.json`** (`formatVersion: 1`). It's saved when recording starts, so a crash still leaves a usable folder, and again when it stops. It holds:
   - `appVersion`, `startedAt`, `endedAt` (`null` if the app closed without stopping);
   - `devices`: every device seen, with `index`, `kind`, `hand`, `model` and `trackingSystem`;
-  - `worldId`: the world the session started in (filled from the M1 log watcher);
-  - `events`: changes during the session, each with `timeMicroseconds`, `name` and `value` (world joins, OSC values);
+  - `worldId`: the world the session started in, or the first one joined if it started outside a world;
+  - `events`: changes during the session, each with `timeMicroseconds`, `name` and `value`:
+    - `world`: the player joined a world (`value` = its ID) or left one (`value` = `""`). The time is when the app noticed, within about 2 seconds;
+    - OSC values (added with OSC);
   - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2).
 
   Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.

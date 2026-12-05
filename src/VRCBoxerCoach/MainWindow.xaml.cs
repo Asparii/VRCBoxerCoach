@@ -8,9 +8,11 @@ using VRCBoxerCoach.Core.Recording;
 using VRCBoxerCoach.Core.Settings;
 using VRCBoxerCoach.Core.Tracking;
 using VRCBoxerCoach.Core.Updates;
+using VRCBoxerCoach.Core.VRChat;
 using VRCBoxerCoach.Recording;
 using VRCBoxerCoach.SteamVR;
 using VRCBoxerCoach.Updates;
+using VRCBoxerCoach.VRChat;
 
 namespace VRCBoxerCoach;
 
@@ -24,6 +26,8 @@ public partial class MainWindow : Window
     private readonly UpdateService _updates = new();
     private readonly SteamVRConnection _steamVR = new();
     private readonly SessionRecorder _recorder = new();
+    private readonly VRChatLogWatcher _vrchatLog = new();
+    private readonly CancellationTokenSource _closing = new();
     // Twice a second: often enough for the recording timer, light while recording (DESIGN.md §6).
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private AppSettings _settings = new();
@@ -32,6 +36,7 @@ public partial class MainWindow : Window
     private bool _updateReady;
     private bool _ticking;
     private string? _recordingNote;
+    private string? _worldId;
     private CancellationTokenSource? _updateDownload;
 
     public MainWindow()
@@ -44,8 +49,10 @@ public partial class MainWindow : Window
     {
         _statusTimer.Tick += StatusTimer_Tick;
         _statusTimer.Start();
+        _ = _vrchatLog.RunAsync(_closing.Token);
         _steamVR.Update();
         ShowSteamVR();
+        ShowWorld();
         ShowRecording();
 
         if (!_updates.IsInstalled)
@@ -86,6 +93,7 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _statusTimer.Stop();
+        _closing.Cancel();
         _steamVR.Dispose();
     }
 
@@ -111,6 +119,7 @@ public partial class MainWindow : Window
             if (_recorder.Error is { } error) await StopRecordingAsync(error);
 
             if (changed) ShowSteamVR();
+            ShowWorld();
             ShowRecording();
         }
         finally
@@ -126,6 +135,22 @@ public partial class MainWindow : Window
         DevicesText.Text = _steamVR.Devices.Count == 0
             ? "None"
             : string.Join(Environment.NewLine, _steamVR.Devices.Select(d => d.Description));
+    }
+
+    private void ShowWorld()
+    {
+        // The log keeps its last world after VRChat closes, so only trust it while VRChat runs.
+        string? world = _steamVR.IsVRChatRunning ? _vrchatLog.WorldId : null;
+        if (world != _worldId)
+        {
+            _worldId = world;
+            _recorder.SetWorld(world);
+        }
+
+        WorldText.Text = !_steamVR.IsVRChatRunning ? "—"
+            : world is null ? "Not in a world"
+            : world == VRChatLogReader.BoxingWorldId ? "Boxing world"
+            : "Another world";
     }
 
     private void ShowRecording()
@@ -154,7 +179,7 @@ public partial class MainWindow : Window
             try
             {
                 _updateDownload?.Cancel(); // no update downloads while recording
-                await _recorder.StartAsync(system, _steamVR.Devices, _updates.CurrentVersion ?? "development build");
+                await _recorder.StartAsync(system, _steamVR.Devices, _worldId, _updates.CurrentVersion ?? "development build");
                 _recordingNote = null;
             }
             catch (Exception ex)

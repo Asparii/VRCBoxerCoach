@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VRCBoxerCoach.Core/VRCBoxerCoach.Core.csproj" />
+    <Project Path="src/VRCBoxerCoach/VRCBoxerCoach.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/VRCBoxerCoach.Core.Tests/VRCBoxerCoach.Core.Tests.csproj" />
+  </Folder>
+</Solution>

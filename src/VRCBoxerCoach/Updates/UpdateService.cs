@@ -68,20 +68,32 @@ public sealed class UpdateService
     }
 
     /// <summary>
+    /// The newest stable release, compared with the installed version. <see cref="UpdateInfo.IsDowngrade"/>
+    /// is true when it isn't newer. Null if there's no stable release, or the app is already on it.
+    /// </summary>
+    public async Task<UpdateInfo?> CheckStableAsync()
+    {
+        UpdateManager manager = Manager(UpdateChannel.Stable, allowDowngrade: true);
+        return manager.IsInstalled ? await manager.CheckForUpdatesAsync() : null;
+    }
+
+    /// <summary>
     /// Beta to stable when the latest stable is older than the installed beta: installs that
     /// stable release now and restarts the app. Only call this from an explicit user choice
     /// ("Switch now"). The alternative, "wait until stable catches up", is just saving the
     /// setting as stable and letting <see cref="DownloadLatestAsync"/> run as normal.
+    /// Returns false if there's no stable release to switch to.
     /// </summary>
-    public async Task SwitchToStableNowAsync(CancellationToken cancel = default)
+    public async Task<bool> SwitchToStableNowAsync(CancellationToken cancel = default)
     {
         UpdateManager manager = Manager(UpdateChannel.Stable, allowDowngrade: true);
-        if (!manager.IsInstalled) return;
+        if (!manager.IsInstalled) return false;
 
         UpdateInfo? update = await manager.CheckForUpdatesAsync();
-        if (update is null) return;
+        if (update is null) return false;
 
         await manager.DownloadUpdatesAsync(update, progress: null, cancelToken: cancel);
         manager.ApplyUpdatesAndRestart(update.TargetFullRelease, restartArgs: null); // exits the app
+        return true;
     }
 }

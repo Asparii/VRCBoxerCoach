@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, and the app skeleton with self-update. Next: the update channel setting.
+- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, the app skeleton with self-update, and the update channel setting. Next: the first Main release (`v1.0.0`), then channel-switch testing.
 - **Last updated:** 2026-12-05.
 
 Update this section in the PR that finishes each milestone.

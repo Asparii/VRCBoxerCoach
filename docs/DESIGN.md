@@ -206,6 +206,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Coordinates:** `TrackingUniverseStanding` (the same as VRChat).
 - **Sampling:**
   - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
+  - Its "seconds since vsync" can be negative (about −7 ms on the owner's PC), so capture times its sleep from when it sees each new frame, not from that value.
   - Record **unpredicted** poses (prediction time 0) with timestamps.
   - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
 - **Per device, per frame:**
@@ -343,7 +344,7 @@ One continuous recording, containing rounds.
   - `devices`: every device seen, with `index`, `kind`, `hand`, `model` and `trackingSystem`;
   - `worldId`: the world the session started in (filled from the M1 log watcher);
   - `events`: changes during the session, each with `timeMicroseconds`, `name` and `value` (world joins, OSC values);
-  - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (should be 0, R2).
+  - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2).
 
   Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.
 - **`poses.bin`** is little-endian:

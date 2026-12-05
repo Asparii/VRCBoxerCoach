@@ -2,51 +2,59 @@
 
 A tiny VRChat world for milestone M2 (DESIGN.md §7.4). While you're in it, `ParityLogger.cs` writes VRChat's view of your body to VRChat's log every frame: where your play area is, your head and hands, and 16 avatar bones. The app's parity check compares those lines with its own SteamVR recording of the same moments.
 
-The Unity project stays on your PC and is never committed. Only the script and these notes live in the repo.
+The world is uploaded privately and joined from Steam like any other world (DESIGN.md D34). The Unity project stays on your PC and is never committed. Only the script and these notes live in the repo.
 
-## One-time setup (about 20 minutes)
+## One-time setup (about 15 minutes)
 
-You need Unity 2022.3.22f1 and the VRChat Creator Companion (VCC). Both are already installed.
+You need Unity 2022.3.22f1 and the VRChat Creator Companion (VCC).
 
-1. **Make the project.** In VCC, choose **Create New Project**, pick the **World** template, and name it `VRCBoxerCoach Parity`. Your usual projects folder is fine. The world SDK includes UdonSharp (C# for VRChat worlds), so there's nothing else to add.
+1. **Make the project.** In VCC, choose **Create New Project** and pick the **World** template. The world SDK includes UdonSharp (C# for VRChat worlds), so there's nothing else to add.
 2. **Open it** in Unity from VCC.
-3. **Make a new scene.** Choose **File → New Scene → Basic (Built-in) → Create**, then **File → Save As** and name it `Parity`.
-4. **Add the world settings.** Choose **GameObject → Create Empty** and name it `World`. Set its position to 0, 0, 0. Then **Add Component → VRC Scene Descriptor**. You spawn where this object is.
-5. **Add a floor.** Choose **GameObject → 3D Object → Plane**, at position 0, 0, 0 with scale 3, 1, 3.
-6. **Add a mirror** for calibrating.
-   1. Choose **GameObject → 3D Object → Quad**.
-   2. Set its position to 0, 1, 2 and its scale to 2, 2, 1.
-   3. Choose **Add Component → VRC Mirror Reflection**.
-   4. If you see the back of the mirror in VR, set its Y rotation to 180.
-7. **Add the script.**
+3. **Make the scene.** Open `Assets/Scenes/VRCDefaultWorldScene`. It already has the world settings (`VRCWorld`, where you spawn) and a floor. Choose **File → Save As** and save it as `Assets/Scenes/Parity.unity`.
+4. **Add a mirror** for calibrating.
+   1. In the Project window, set the search to **In Packages** and search for `VRCMirror`.
+   2. Drag the `VRCMirror` prefab into the scene.
+   3. Set its position to 0, 1.1, 0.5 and its scale to 2.4, 2.2, 1. That's about 3 m in front of where you spawn.
+5. **Add the script.**
    1. In the Project window, right-click the `Assets` folder and choose **Create → U# Script**. Name it exactly `ParityLogger`. Unity makes `ParityLogger.cs` and `ParityLogger.asset`.
    2. In File Explorer, copy this repo's `tools/parity-world/ParityLogger.cs` over the new `Assets/ParityLogger.cs`, and replace it when asked.
    3. Back in Unity, choose **GameObject → Create Empty**, name it `ParityLogger`, then **Add Component** and search for `ParityLogger`.
-8. **Check for errors.** Open **Window → General → Console**. There should be no red errors. If there are, copy their text into the chat.
-9. **Save the scene** with **Ctrl+S**.
+6. **Check for errors.** Open **Window → General → Console**. There should be no red errors.
+7. **Save the scene** with **Ctrl+S**.
+8. **Upload it.**
+   1. Open **VRChat SDK → Show Control Panel**, sign in, and open the **Builder** tab.
+   2. Click **Build and Upload**.
+   3. Keep the world private: don't publish it to Community Labs.
 
-When the script in the repo changes, repeat step 7.2: copy it over `Assets/ParityLogger.cs` again.
+When the script in the repo changes, repeat step 5.2, then upload again (step 8).
 
-## Run it in VR (Build & Test)
+## Run it in VR
 
-Build & Test runs the world on your PC without uploading it.
-
-1. Close VRChat. Start SteamVR and put the headset on, or keep it handy.
-2. In Unity, open **VRChat SDK → Show Control Panel**, sign in, and open the **Builder** tab.
-3. Under the offline testing settings, make sure **Force Non-VR** is **off** and the number of clients is 1.
-4. Click **Build and Test**. VRChat starts in VR, in the parity world. If the SDK asks where VRChat is, point it at `VRChat.exe` in your Steam library (`steamapps\common\VRChat`).
+1. Start SteamVR, then start VRChat from Steam.
+2. In VRChat, open **Worlds → Mine**, pick the parity world, and create a new **Invite** instance. That way you're alone in it.
 
 The lines go into the newest `output_log_*.txt` in `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat`.
 
-**Logs contain other players' names.** Copy them only into this repo's `local/` folder, which is git-ignored, and never commit or share them.
+**Logs contain other players' names.** Never commit or share a whole log. Only the `[BFPARITY]` lines are needed. They hold numbers only.
 
-## U5: does VRChat log the lines without the launch option?
+### The launch option (U5)
 
-Build & Test always starts VRChat with `--enable-udon-debug-logging`, so it can't answer U5 (DESIGN.md §18). The parity check doesn't need the answer, because Build & Test always has the flag on. To check it anyway:
+VRChat may only write the lines when it's started with `--enable-udon-debug-logging` (DESIGN.md §18, U5).
 
-1. In the **Builder** tab, upload the world. Keep it private: don't publish it.
-2. Remove any launch options from VRChat in Steam, start VRChat from Steam, and join the world (**Worlds → Mine**).
-3. Stay for a minute, then quit VRChat and look for `[BFPARITY]` lines in the newest log.
+1. Try first **without** it. In Steam, right-click VRChat → **Properties**, and make sure **Launch Options** doesn't contain it.
+2. If the newest log has no `[BFPARITY]` lines after a visit, add `--enable-udon-debug-logging` to the launch options and visit again.
+
+Either way, write down which you used: it answers U5. Remove the option again after the parity tests, because debug logging costs a little performance.
+
+### Build & Test (alternative)
+
+The SDK's **Build and Test** runs the world on your PC without uploading it.
+
+1. Close VRChat.
+2. In the **Builder** tab, make sure **Force Non-VR** is **off**.
+3. Click **Build and Test**.
+
+It always starts VRChat with `--enable-udon-debug-logging`, so it can't answer U5.
 
 ## Line format (v1)
 

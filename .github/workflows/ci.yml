@@ -42,8 +42,13 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      # dotnet test only builds the test projects, so build everything first.
+      # This catches an app that doesn't compile before a release is made.
+      - name: Build
+        run: dotnet build "$SOLUTION" --configuration Release
+
       - name: Test
-        run: dotnet test "$SOLUTION" --configuration Release
+        run: dotnet test "$SOLUTION" --configuration Release --no-build
 
   release:
     if: github.event_name == 'push'

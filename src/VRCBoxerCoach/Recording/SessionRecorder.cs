@@ -51,7 +51,13 @@ public sealed class SessionRecorder
     /// <summary>The last finished session, for showing a summary.</summary>
     public SessionInfo? LastSession { get; private set; }
 
-    public async Task StartAsync(CVRSystem system, IReadOnlyList<TrackedDevice> devices, string? worldId, string appVersion)
+    /// <param name="oscValues">VRChat's OSC values at the start, saved as events at time 0.</param>
+    public async Task StartAsync(
+        CVRSystem system,
+        IReadOnlyList<TrackedDevice> devices,
+        string? worldId,
+        IReadOnlyDictionary<string, string> oscValues,
+        string appVersion)
     {
         if (IsRecording) return;
 
@@ -62,6 +68,7 @@ public sealed class SessionRecorder
             StartedAt = DateTimeOffset.Now,
             Devices = [.. devices],
             WorldId = worldId,
+            Events = [.. oscValues.Select(v => new SessionEvent(0, v.Key, v.Value))],
         };
         // Save straight away, so the folder makes sense even if the app closes unexpectedly.
         await SessionFile.SaveAsync(Path.Combine(folder, SessionFile.FileName), _session);
@@ -101,12 +108,20 @@ public sealed class SessionRecorder
     /// <summary>Call when the player joins a world, or leaves one (null).</summary>
     public void SetWorld(string? worldId)
     {
+        if (!IsRecording || _stopping is not null) return;
+
+        AddEvent("world", worldId ?? "", Stopwatch.GetTimestamp());
+        _session.WorldId ??= worldId;
+    }
+
+    /// <summary>Adds an event at the Stopwatch time it happened.</summary>
+    public void AddEvent(string name, string value, long timestamp)
+    {
         // Not while stopping: session.json is being saved.
         if (!IsRecording || _stopping is not null) return;
 
-        long microseconds = Elapsed.Ticks / TimeSpan.TicksPerMicrosecond;
-        _session.Events.Add(new SessionEvent(microseconds, "world", worldId ?? ""));
-        _session.WorldId ??= worldId;
+        long microseconds = Stopwatch.GetElapsedTime(_startTimestamp, timestamp).Ticks / TimeSpan.TicksPerMicrosecond;
+        _session.Events.Add(new SessionEvent(Math.Max(0, microseconds), name, value));
     }
 
     /// <summary>Stops recording and saves everything.</summary>
@@ -130,6 +145,8 @@ public sealed class SessionRecorder
             });
 
             _session.EndedAt = DateTimeOffset.Now;
+            // Values can be handled a moment after they arrive, so put events in time order.
+            _session.Events = [.. _session.Events.OrderBy(e => e.TimeMicroseconds)];
             _session.Capture = new CaptureStats
             {
                 Frames = _frames,

@@ -11,7 +11,7 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
-  1. the parity world script and setup notes (`tools/parity-world/`), in review;
+  1. the parity world script and setup notes (`tools/parity-world/`): merged, waiting for the owner's VR test;
   2. the parity check in the app (D31, D32);
   3. `docs/parity-report.md` from the owner's VR session.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
@@ -826,7 +826,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D13 | Rounds from activity detection + world events if available; no world edits required | Works in any case. |
 | D14 | Recordings local only, 5 GB default cap, pinning, oldest-first clean-up | Owner's choice. |
 | D15 | Opt-in debug data to self-hosted GlitchTip, first-launch prompt with "Send" highlighted | Owner's choice; strict allow-list. |
-| D16 | Work happens on feature branches with PRs into `beta`; the owner merges | Nothing ships without the owner. |
+| D16 | Work happens on feature branches with PRs into `beta`; the owner merges (for `beta`, changed by D33) | Nothing ships without the owner. |
 | D17 | Units: metric by default, imperial setting | Owner's choice. |
 | D18 | Review view: stats + timeline now; 3D replay later | Owner's choice. |
 | D19 | Name: VRCBoxerCoach. Repo `Asparii/VRCBoxerCoach`; `PACK_ID` `VRCBoxerCoach` | Owner's choice (O1). `PACK_ID` never changes after the first release. |
@@ -843,6 +843,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D30 | The parity world runs with the SDK's **Build & Test**, not uploaded. It's uploaded privately only if Build & Test misbehaves, or to test U5 | Owner's choice: simpler, and nothing goes on the VRChat account. |
 | D31 | The parity check runs by itself after a recording that contains parity lines | Owner's choice: no new button, setting or screen. Normal users never have parity lines. |
 | D32 | Parity sessions also save `parity-log.txt` (only the parity lines: numbers, no names) and `parity-report.md` in the session folder | Owner's choice: the check can be re-run later without VRChat's log. |
+| D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
 
 ---
 

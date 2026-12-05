@@ -65,8 +65,8 @@ If nothing release-worthy has been merged, nothing is published.
 ## Day to day
 
 1. Work on a branch off `beta` and open a PR into `beta`.
-2. Merge it. A beta release ships to Beta users.
-3. When beta is good, open a PR **`beta` → `main`** and merge it with **Create a merge commit** (not squash). A stable release ships to everyone.
+2. Once the `test` check passes, merge it with **Create a merge commit** (DESIGN.md D33). A beta release ships to Beta users.
+3. When beta is good, open a PR **`beta` → `main`** and merge it with **Create a merge commit** (not squash). A stable release ships to everyone. Merging into `main` always needs the owner's go-ahead.
    - Promote by the 9th beta after the last stable. The app reads only the 10 newest releases, so from the 10th beta on, Beta users can't **Switch now** to Main until a new stable ships.
    - CI fetches the previous stable release by its tag to build the delta update, so the number of betas doesn't affect Main's update size.
 4. CI then moves `beta` up to the new stable tag, so the next beta is numbered after it. Without this step, the next beta would be numbered lower than the stable and beta users would never receive it.

@@ -2,38 +2,57 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VRCBoxerCoach"
-        Width="480"
-        Height="280"
-        ResizeMode="CanMinimize"
+        Width="520"
+        Height="460"
+        MinWidth="400"
+        MinHeight="300"
         WindowStartupLocation="CenterScreen"
-        Loaded="Window_Loaded">
+        Loaded="Window_Loaded"
+        Closed="Window_Closed">
 
     <TabControl Margin="10">
         <TabItem Header="Status">
-            <Grid Margin="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid Margin="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Grid.Column="0" Text="Version" Foreground="Gray" Margin="0,0,16,8" />
-                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="VersionText" />
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="SteamVR" Foreground="Gray" Margin="0,0,16,8" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="SteamVRText" TextWrapping="Wrap" />
 
-                <TextBlock Grid.Row="1" Grid.Column="0" Text="Update channel" Foreground="Gray" Margin="0,0,16,8" />
-                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="ChannelText" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="VRChat" Foreground="Gray" Margin="0,0,16,8" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="VRChatText" />
 
-                <TextBlock Grid.Row="2" Grid.Column="0" Text="Updates" Foreground="Gray" Margin="0,0,16,0" />
-                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="UpdateText" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Devices" Foreground="Gray" Margin="0,0,16,8" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="DevicesText" TextWrapping="Wrap" Margin="0,0,0,8" />
 
-                <Button Grid.Row="3" Grid.Column="1" x:Name="RestartButton" Content="Restart now" Visibility="Collapsed"
-                        HorizontalAlignment="Left" Padding="12,4" Margin="0,10,0,0" Click="Restart_Click" />
-            </Grid>
+                    <Separator Grid.Row="3" Grid.ColumnSpan="2" Margin="0,4,0,12" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Version" Foreground="Gray" Margin="0,0,16,8" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="VersionText" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Update channel" Foreground="Gray" Margin="0,0,16,8" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" x:Name="ChannelText" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Updates" Foreground="Gray" Margin="0,0,16,0" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" x:Name="UpdateText" TextWrapping="Wrap" />
+
+                    <Button Grid.Row="7" Grid.Column="1" x:Name="RestartButton" Content="Restart now" Visibility="Collapsed"
+                            HorizontalAlignment="Left" Padding="12,4" Margin="0,10,0,0" Click="Restart_Click" />
+                </Grid>
+            </ScrollViewer>
         </TabItem>
 
         <TabItem Header="Settings">

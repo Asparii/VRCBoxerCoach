@@ -1,7 +1,9 @@
 using System.Windows;
+using System.Windows.Threading;
 using Velopack;
 using VRCBoxerCoach.Core.Settings;
 using VRCBoxerCoach.Core.Updates;
+using VRCBoxerCoach.SteamVR;
 using VRCBoxerCoach.Updates;
 
 namespace VRCBoxerCoach;
@@ -14,6 +16,8 @@ public partial class MainWindow : Window
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(4);
 
     private readonly UpdateService _updates = new();
+    private readonly SteamVRConnection _steamVR = new();
+    private readonly DispatcherTimer _steamVRTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private AppSettings _settings = new();
     private bool _ready;
     private bool _checking;
@@ -26,6 +30,11 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        _steamVRTimer.Tick += (_, _) => { if (_steamVR.Update()) ShowSteamVR(); };
+        _steamVRTimer.Start();
+        _steamVR.Update();
+        ShowSteamVR();
+
         if (!_updates.IsInstalled)
         {
             // Development builds don't touch settings.json, so they can't change
@@ -49,6 +58,21 @@ public partial class MainWindow : Window
         {
             await CheckForUpdatesAsync();
         }
+    }
+
+    private void Window_Closed(object? sender, EventArgs e)
+    {
+        _steamVRTimer.Stop();
+        _steamVR.Dispose();
+    }
+
+    private void ShowSteamVR()
+    {
+        SteamVRText.Text = _steamVR.Status;
+        VRChatText.Text = _steamVR.IsVRChatRunning ? "Running in VR" : "Not running in VR";
+        DevicesText.Text = _steamVR.Devices.Count == 0
+            ? "None"
+            : string.Join(Environment.NewLine, _steamVR.Devices.Select(d => d.Description));
     }
 
     private async Task<AppSettings> LoadSettingsAsync()

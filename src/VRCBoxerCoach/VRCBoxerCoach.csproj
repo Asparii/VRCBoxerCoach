@@ -20,4 +20,8 @@
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\VRCBoxerCoach.Core\VRCBoxerCoach.Core.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, the app skeleton with self-update, and the update channel setting. Next: the first Main release (`v1.0.0`), then channel-switch testing.
+- **Current milestone:** M0 — in progress. Done: the repo, its one-time settings, the app skeleton with self-update, the update channel setting, and the first Main release (`v1.0.0`). Next: test "Switch now" on a beta newer than `v1.0.0`, then close M0.
 - **Last updated:** 2026-12-05.
 
 Update this section in the PR that finishes each milestone.
@@ -121,7 +121,7 @@ These apply to every change.
   - files the user picks.
 - **R6 — Never interrupt a VR session.**
   - No modal dialogs while recording.
-  - Updates install at the next app start.
+  - Updates install at the next app start, or straight away only when the user clicks **Restart now** (D25). Never while recording.
   - Nothing steals focus.
 - **R7 — Honest metrics.**
   - A metric only appears when the trackers it needs are present.
@@ -440,6 +440,8 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - Beta users also receive newer stable releases.
   - Switching Beta → Main offers two choices: "Switch now" (installs the older stable version) or "Wait until Main catches up".
 - **Timing:** updates download in the background and install at the next app start (R6).
+  - When an update is ready, the Status tab shows a **Restart now** button that installs it straight away (D25).
+  - From M1 on, the button is hidden while recording, so a restart can never cut a session short.
 - **`PACK_ID` never changes** after the first release, because it's the install folder name.
 - **Unsigned:** Windows SmartScreen warns on first install ("More info → Run anyway"). Later updates are downloaded by the app itself.
 
@@ -704,6 +706,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D22 | `.slnx` solution file | Short and readable, the .NET 10 default, and supported by current tools and Dependabot. |
 | D23 | Dependabot: one grouped PR a month for NuGet and one for CI actions, into `beta`. Alerts on; automatic security PRs off | Fewer PRs to review. Security PRs target the default branch (`main`), which would skip beta. |
 | D24 | Code stays plain and readable; comments are short and simple | Owner's choice: the owner should be able to follow the code. |
+| D25 | A **Restart now** button installs a downloaded update straight away. Never automatic, and hidden while recording | Owner's request: no need to wait for the next start. Still never interrupts a session (R6). |
 
 ---
 

@@ -11,7 +11,7 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — not started.
-- **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14).
+- **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -775,7 +775,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - choosing Main while on a newer beta waits for Main;
   - **Switch now** installs Main's older version;
   - choosing Beta again brings the beta back.
-- **Known limit:** Velopack reads only the 10 newest GitHub releases. If more than 10 betas are published after the last Main release, the app can't see Main from Beta, so **Switch now** isn't offered until Main has a newer release. Nothing breaks; the user just waits. Avoid it by promoting to Main before 10 betas pile up (RELEASING.md).
+- **Known limit:** Velopack reads only the 10 newest GitHub releases. Once 10 betas are published after the last Main release, the app can't see Main from Beta, so **Switch now** isn't offered until Main has a newer release. Nothing breaks; the user just waits. Avoid it by promoting to Main by the 9th beta (RELEASING.md).
+- **Stable deltas** (found at `v1.1.0`): `vpk download github` has the same 10-release limit. After 9 betas it couldn't see `v1.0.0`, so `v1.1.0` shipped without a delta package. CI now fetches the previous stable release's package by its tag instead.
 
 ---
 

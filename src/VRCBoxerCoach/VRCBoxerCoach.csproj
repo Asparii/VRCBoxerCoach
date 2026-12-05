@@ -24,4 +24,10 @@
     <ProjectReference Include="..\VRCBoxerCoach.Core\VRCBoxerCoach.Core.csproj" />
   </ItemGroup>
 
+  <!-- SteamVR's library, shipped next to the app. Its licence must ship with it. -->
+  <ItemGroup>
+    <None Include="OpenVR\openvr_api.dll" Link="openvr_api.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="OpenVR\LICENSE" Link="OpenVR-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

@@ -10,7 +10,8 @@
 
 ## Status
 
-- **Current milestone:** M1 — in progress. Done: SteamVR connection and device list; manual recording (format v1); world detection from VRChat's log; OSC; a performance summary in each recording. Next: the A/B performance test with the owner, then the CPU budget (O3).
+- **Current milestone:** M2 (parity world and report) — not started.
+- **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14).
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.
 
@@ -186,7 +187,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 
 ### Threads
 
-- **Capture thread:** does one small piece of work per display frame. It must not allocate memory in steady state. Its priority is set from M1 measurements (O3).
+- **Capture thread:** does one small piece of work per display frame. It must not allocate memory in steady state. It runs at normal priority (D27).
 - **Writer thread:** receives frames from the capture thread through a queue and writes them to disk in buffered blocks.
 - **UI thread:** while recording, status updates are throttled to about 2 per second.
 - **Analysis:** a background task, started after the session, at below-normal priority.
@@ -208,6 +209,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
   - Its "seconds since vsync" can be negative (about −7 ms on the owner's PC), so capture times its sleep from when it sees each new frame, not from that value.
   - The headset's **refresh rate can change while SteamVR runs** (the owner's headset showed 72 Hz and later 120 Hz). Capture times its sleep from the rate, so the recorder re-reads it twice a second.
+  - On the owner's wireless headset the frame counter goes up once per **VRChat frame**, not once per display refresh: about 38 times a second while VRChat ran at 38 fps on a 120 Hz display. So a recording holds one sample per VRChat frame, and its size depends on VRChat's frame rate.
   - The frame counter can **jump backwards.** It happened once on the owner's PC: the headset's display or stream reset, and no new frames came for about 2.6 seconds. Capture carries on, but `missedFrames` can't count across a jump. Readers must not assume the counter only goes up; use the frame times.
   - Record **unpredicted** poses (prediction time 0) with timestamps.
   - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
@@ -365,7 +367,7 @@ One continuous recording, containing rounds.
     - `captureMicroseconds`: `median`, `p99` and `max` time the capture loop spent on one frame;
     - `appCpuPercent`: the app's CPU use while recording, where 100 means every core busy (Task Manager's scale);
     - `displayHz`: the headset's refresh rate when recording started;
-    - `vrFrames`: `presented`, `dropped` and `reprojected` frames of the VR game, from SteamVR. `null` if the game restarted during the recording.
+    - `vrFrames`: `presented`, `dropped` and `reprojected` frames of the VR game, from SteamVR. `null` if the game restarted during the recording. On a wireless headset `dropped` and `reprojected` stay near 0, because the headset smooths late frames itself, so `presented` divided by the recording's length (VRChat's frame rate) is the useful number.
 
   Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.
 - **`poses.bin`** is little-endian:
@@ -557,9 +559,9 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 
 ---
 
-## 14. Performance [OPEN budget — set in M1]
+## 14. Performance [DECIDED budget — D27]
 
-- **Context:** VRChat is CPU-bound and mostly uses about 2 cores.
+- **Context:** VRChat is CPU-bound. On the owner's PC it used about 3 cores while boxing (M1).
 - **M1 measures, on the owner's PC:**
   - VRChat's CPU use;
   - VRCBoxerCoach's CPU use while recording;
@@ -569,8 +571,19 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - **How:**
   - each recording saves its own numbers in `session.json` (`performance`, §9.4): capture timing, the app's CPU use and the VR game's dropped and reprojected frames;
   - the A/B comparison and VRChat's CPU use are measured once, during a test session, with a separate tool on the owner's PC. The app itself never looks at VRChat's process (R5).
-- **Then:** a budget is proposed from the measurements, and the owner approves it.
-- **Guidelines until the budget is set:**
+- **Results (M1)** (`v1.1.0-beta.7` on the owner's PC: 16 logical cores, a wireless headset at 120 Hz, VRChat in the boxing world). A/B test on 2026-12-05: about 2.6 minutes boxing with the app closed, then about 2.3 minutes recording. Only the steady boxing stretches are compared; short spells where VRChat ran at up to 120 fps (most likely menus, or the owner opening the app) are left out.
+  - **VRChat's frame rate:** 38.5 fps without the app, 38.9 fps while recording. VRChat's CPU time per frame: 24.9 ms and 24.3 ms. No measurable difference.
+  - **VRChat's CPU use:** about 3.3 cores without the app and 3.1 while recording. The whole PC: 45.5% and 44.7%.
+  - **VRCBoxerCoach while recording:** 0.54% of the PC (about 0.09 of one core). Capture took 36 µs per frame (median), 66 µs at the 99th percentile and 258 µs at most. No missed frames, no dropped frames, 0 bytes allocated.
+  - VRChat is the limit, not the app: it needed about 25 ms of CPU per frame, so it ran at about 40 fps on a 120 Hz headset.
+  - SteamVR counted 0 reprojected and 1 dropped frame in total, even at 38 fps: the wireless headset smooths late frames itself. Frame rate is the useful measure on this headset.
+- **Budget (D27), while recording:**
+  - the app uses at most **1% of the whole PC** on average;
+  - capture takes at most **0.5 ms per frame** at the 99th percentile;
+  - **no missed frames** caused by the app;
+  - **no measurable drop** in VRChat's frame rate;
+  - the capture thread stays at **normal priority**.
+- **Guidelines:**
   - no GPU work beyond the normal WPF window;
   - no memory allocation in the capture loop;
   - disk writes buffered on the writer thread;
@@ -646,6 +659,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - performance measurement (§14).
 - **Resolves:** U6, U8, U9, U10 and U13; proposes O3. (U7 needs the parity world, so it's resolved in M2.)
 - **Done when:** the owner records a real session in the boxing world, the app shows the devices and world correctly, and the performance numbers are reported.
+- **Done** on 2026-12-05. The owner recorded boxing sessions with `v1.1.0-beta.5` to `beta.7`, and the A/B test gave the performance numbers (§14).
 
 ### M2 — Parity world and report
 
@@ -770,7 +784,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 |---|---|---|
 | O1 | App name and GitHub `OWNER/REPO` | **Resolved:** D19. |
 | O2 | Boxing world display name for the UI | The world ID is known. |
-| O3 | CPU budget and capture-thread priority | After the M1 measurements. |
+| O3 | CPU budget and capture-thread priority | **Resolved:** D27. |
 | O4 | OSC library, or a tiny built-in parser | **Resolved:** D26. |
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
 | O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
@@ -812,6 +826,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D24 | Code stays plain and readable; comments are short and simple | Owner's choice: the owner should be able to follow the code. |
 | D25 | A **Restart now** button installs a downloaded update straight away. Never automatic, and hidden while recording | Owner's request: no need to wait for the next start. Still never interrupts a session (R6). |
 | D26 | OSC messages are read with the `LucHeart.CoreOSC` NuGet package (MIT), not a built-in parser | Owner's choice (O4). MIT, no other dependencies, kept up to date, and already used by VRChat OSC tools. |
+| D27 | Budget while recording: at most 1% of the whole PC on average, capture at most 0.5 ms per frame at the 99th percentile, no missed frames, no measurable drop in VRChat's frame rate. The capture thread stays at normal priority | Owner's choice (O3), from the M1 A/B test (§14): the app used 0.54% of the PC and 0.07 ms per frame, missed no frames and didn't slow VRChat. |
 
 ---
 

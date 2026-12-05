@@ -11,4 +11,7 @@ public static class AppPaths
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VRCBoxerCoach.Data");
 
     public static string SettingsPath { get; } = Path.Combine(DataFolder, "settings.json");
+
+    /// <summary>One folder per recorded session.</summary>
+    public static string SessionsFolder { get; } = Path.Combine(DataFolder, "sessions");
 }

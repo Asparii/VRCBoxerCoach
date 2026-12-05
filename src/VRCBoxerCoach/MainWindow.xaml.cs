@@ -1,8 +1,14 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Velopack;
+using VRCBoxerCoach.Core.Recording;
 using VRCBoxerCoach.Core.Settings;
+using VRCBoxerCoach.Core.Tracking;
 using VRCBoxerCoach.Core.Updates;
+using VRCBoxerCoach.Recording;
 using VRCBoxerCoach.SteamVR;
 using VRCBoxerCoach.Updates;
 
@@ -17,10 +23,16 @@ public partial class MainWindow : Window
 
     private readonly UpdateService _updates = new();
     private readonly SteamVRConnection _steamVR = new();
-    private readonly DispatcherTimer _steamVRTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly SessionRecorder _recorder = new();
+    // Twice a second: often enough for the recording timer, light while recording (DESIGN.md §6).
+    private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private AppSettings _settings = new();
     private bool _ready;
     private bool _checking;
+    private bool _updateReady;
+    private bool _ticking;
+    private string? _recordingNote;
+    private CancellationTokenSource? _updateDownload;
 
     public MainWindow()
     {
@@ -30,10 +42,11 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        _steamVRTimer.Tick += (_, _) => { if (_steamVR.Update()) ShowSteamVR(); };
-        _steamVRTimer.Start();
+        _statusTimer.Tick += StatusTimer_Tick;
+        _statusTimer.Start();
         _steamVR.Update();
         ShowSteamVR();
+        ShowRecording();
 
         if (!_updates.IsInstalled)
         {
@@ -60,10 +73,50 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        if (!_recorder.IsRecording) return;
+
+        // Save the recording, then close.
+        e.Cancel = true;
+        await StopRecordingAsync();
+        Close();
+    }
+
     private void Window_Closed(object? sender, EventArgs e)
     {
-        _steamVRTimer.Stop();
+        _statusTimer.Stop();
         _steamVR.Dispose();
+    }
+
+    private async void StatusTimer_Tick(object? sender, EventArgs e)
+    {
+        // A tick can wait for a recording to stop; don't start another meanwhile.
+        if (_ticking) return;
+        _ticking = true;
+        try
+        {
+            bool changed = _steamVR.Update();
+            if (_steamVR.QuitRequested)
+            {
+                // SteamVR is closing. Stop recording before letting go of it.
+                await StopRecordingAsync("SteamVR closed.");
+                _steamVR.Disconnect();
+            }
+            else if (changed)
+            {
+                _recorder.UpdateDevices(_steamVR.Devices);
+            }
+
+            if (_recorder.Error is { } error) await StopRecordingAsync(error);
+
+            if (changed) ShowSteamVR();
+            ShowRecording();
+        }
+        finally
+        {
+            _ticking = false;
+        }
     }
 
     private void ShowSteamVR()
@@ -74,6 +127,82 @@ public partial class MainWindow : Window
             ? "None"
             : string.Join(Environment.NewLine, _steamVR.Devices.Select(d => d.Description));
     }
+
+    private void ShowRecording()
+    {
+        bool recording = _recorder.IsRecording;
+        RecordingText.Text = recording
+            ? $"Recording · {_recorder.Elapsed:h\\:mm\\:ss} · {FormatSize(_recorder.BytesWritten)}"
+            : _recordingNote ?? "Not recording.";
+        RecordButton.Content = recording ? "Stop recording" : "Start recording";
+        RecordButton.IsEnabled = recording || _steamVR.Devices.Any(d => d.Kind == DeviceKind.Headset);
+
+        // Nothing may restart the app while recording (DESIGN.md R6).
+        RestartButton.Visibility = _updateReady && !recording ? Visibility.Visible : Visibility.Collapsed;
+        SwitchNowButton.IsEnabled = !recording;
+    }
+
+    private async void RecordButton_Click(object sender, RoutedEventArgs e)
+    {
+        RecordButton.IsEnabled = false;
+        if (_recorder.IsRecording)
+        {
+            await StopRecordingAsync();
+        }
+        else if (_steamVR.System is { } system)
+        {
+            try
+            {
+                _updateDownload?.Cancel(); // no update downloads while recording
+                await _recorder.StartAsync(system, _steamVR.Devices, _updates.CurrentVersion ?? "development build");
+                _recordingNote = null;
+            }
+            catch (Exception ex)
+            {
+                _recordingNote = $"Couldn't start recording. {ex.Message}";
+            }
+        }
+        ShowRecording();
+    }
+
+    private async Task StopRecordingAsync(string? reason = null)
+    {
+        if (!_recorder.IsRecording) return;
+
+        try
+        {
+            await _recorder.StopAsync();
+        }
+        catch (Exception ex)
+        {
+            reason = $"Couldn't save the recording. {ex.Message}";
+        }
+
+        string summary = _recorder.LastSession is { } session ? Summarise(session) : "";
+        _recordingNote = reason is null ? summary : $"Recording stopped. {reason} {summary}";
+        ShowRecording();
+
+        // Catch up on any update check skipped while recording.
+        if (_ready) _ = CheckForUpdatesAsync();
+    }
+
+    private string Summarise(SessionInfo session)
+    {
+        TimeSpan length = (session.EndedAt ?? session.StartedAt) - session.StartedAt;
+        string text = $"Last recording: {length:h\\:mm\\:ss}, {FormatSize(_recorder.BytesWritten)}, " +
+                      $"{session.Capture.MissedFrames} frames missed";
+        if (session.Capture.DroppedFrames > 0) text += $", {session.Capture.DroppedFrames} frames dropped";
+        return text + ".";
+    }
+
+    private void OpenRecordings_Click(object sender, RoutedEventArgs e)
+    {
+        Directory.CreateDirectory(AppPaths.SessionsFolder);
+        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppPaths.SessionsFolder}\"") { UseShellExecute = true });
+    }
+
+    private static string FormatSize(long bytes) =>
+        bytes < 1024 * 1024 ? $"{bytes / 1024.0:0} KB" : $"{bytes / (1024.0 * 1024):0.0} MB";
 
     private async Task<AppSettings> LoadSettingsAsync()
     {
@@ -158,6 +287,8 @@ public partial class MainWindow : Window
 
     private async void SwitchNow_Click(object sender, RoutedEventArgs e)
     {
+        if (_recorder.IsRecording) return;
+
         SwitchNowButton.IsEnabled = false;
         ChannelNote.Text = "Downloading Main's version. The app restarts when it's ready.";
         try
@@ -171,28 +302,36 @@ public partial class MainWindow : Window
         {
             ChannelNote.Text = $"Couldn't switch. {ex.Message}";
         }
-        SwitchNowButton.IsEnabled = true;
+        SwitchNowButton.IsEnabled = !_recorder.IsRecording;
     }
 
     private async Task CheckForUpdatesAsync()
     {
         // Velopack allows one update operation at a time.
-        if (_checking) return;
+        // While recording, downloads wait for the next check, so they can't slow capture down.
+        if (_checking || _recorder.IsRecording) return;
         _checking = true;
 
         UpdateText.Text = "Checking for updates…";
-        RestartButton.Visibility = Visibility.Collapsed;
+        _updateReady = false;
+        ShowRecording();
+        using var download = new CancellationTokenSource();
+        _updateDownload = download;
         try
         {
             // Off the UI thread, because preparing a download can take a while.
             string channel = _settings.UpdateChannel;
-            var downloaded = await Task.Run(() => _updates.DownloadLatestAsync(channel));
+            var downloaded = await Task.Run(() => _updates.DownloadLatestAsync(channel, download.Token));
             var ready = downloaded ?? _updates.PendingUpdate;
 
             UpdateText.Text = ready is null
                 ? "Up to date."
                 : $"Version {ready.Version} is ready. It installs the next time you start the app, or restart now.";
-            RestartButton.Visibility = ready is null ? Visibility.Collapsed : Visibility.Visible;
+            _updateReady = ready is not null;
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateText.Text = "Update paused while recording. It carries on when you stop.";
         }
         catch (Exception ex)
         {
@@ -200,18 +339,23 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _updateDownload = null;
             _checking = false;
+            ShowRecording();
         }
     }
 
     private void Restart_Click(object sender, RoutedEventArgs e)
     {
+        if (_recorder.IsRecording) return;
+
         try
         {
             if (!_updates.RestartToInstallUpdate())
             {
                 UpdateText.Text = "No update is waiting.";
-                RestartButton.Visibility = Visibility.Collapsed;
+                _updateReady = false;
+                ShowRecording();
             }
         }
         catch (Exception ex)

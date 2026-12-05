@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace VRCBoxerCoach.Core.Tracking;
 
 public enum DeviceKind { Headset, Controller, Tracker }
@@ -9,6 +11,7 @@ public enum Hand { None, Left, Right }
 /// <param name="TrackingSystem">For example "lighthouse" (base stations) or "slimevr".</param>
 public sealed record TrackedDevice(int Index, DeviceKind Kind, Hand Hand, string Model, string TrackingSystem)
 {
+    [JsonIgnore]
     public string Name => (Kind, Hand) switch
     {
         (DeviceKind.Headset, _) => "Headset",
@@ -19,6 +22,7 @@ public sealed record TrackedDevice(int Index, DeviceKind Kind, Hand Hand, string
     };
 
     /// <summary>For example "Left controller: Knuckles (lighthouse)".</summary>
+    [JsonIgnore]
     public string Description
     {
         get

@@ -121,6 +121,7 @@ public partial class MainWindow : Window
             {
                 _recorder.UpdateDevices(_steamVR.Devices);
             }
+            _recorder.UpdateFrameRate();
 
             if (_recorder.Error is { } error) await StopRecordingAsync(error);
 
@@ -258,7 +259,15 @@ public partial class MainWindow : Window
         string text = $"Last recording: {length:h\\:mm\\:ss}, {FormatSize(_recorder.BytesWritten)}, " +
                       $"{session.Capture.MissedFrames} frames missed";
         if (session.Capture.DroppedFrames > 0) text += $", {session.Capture.DroppedFrames} frames dropped";
-        return text + ".";
+        text += ".";
+
+        if (session.Performance is { } performance)
+        {
+            text += $" App CPU {performance.AppCpuPercent:0.0}%.";
+            if (performance.VRFrames is { Presented: > 0 } vr)
+                text += $" SteamVR dropped {100.0 * vr.Dropped / vr.Presented:0.0}% of VRChat's frames.";
+        }
+        return text;
     }
 
     private void OpenRecordings_Click(object sender, RoutedEventArgs e)

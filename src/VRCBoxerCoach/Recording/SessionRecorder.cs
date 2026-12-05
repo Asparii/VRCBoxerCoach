@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Valve.VR;
 using VRCBoxerCoach.Core.Recording;
 using VRCBoxerCoach.Core.Tracking;
@@ -19,8 +20,13 @@ public sealed class SessionRecorder
     private const int FramesPerBlock = 256;  // about 2 seconds; a crash loses at most this much
     private const double PollSeconds = 0.0005;
     private const double EarlyWakeSeconds = 0.001;
+    private const int MaxTimedMicroseconds = 10_000;
 
     private readonly FrameRing _ring = new(RingFrames);
+    private readonly TimingHistogram _captureTimes = new(MaxTimedMicroseconds);
+    private TimeSpan _cpuAtStart;
+    private double _displayHz;
+    private Compositor_CumulativeStats? _vrStatsAtStart;
     private CVRSystem? _system;
     private SessionInfo _session = new();
     private FileStream? _poseStream;
@@ -77,8 +83,12 @@ public sealed class SessionRecorder
         FolderPath = folder;
         _system = system;
         _deviceMask = MaskOf(devices);
-        _framePeriod = 1.0 / DisplayFrequency(system);
+        _displayHz = DisplayFrequency(system);
+        _framePeriod = 1.0 / _displayHz;
         _frames = _missedFrames = _droppedFrames = _allocatedBytes = _bytesWritten = 0;
+        _captureTimes.Clear();
+        _cpuAtStart = CpuTime();
+        _vrStatsAtStart = ReadVRStats();
         _error = null;
         _stopping = null;
         _stopRequested = false;
@@ -103,6 +113,13 @@ public sealed class SessionRecorder
             _session.Devices.RemoveAll(d => d.Index == device.Index);
             _session.Devices.Add(device);
         }
+    }
+
+    /// <summary>Call now and then while recording: the headset can change its refresh rate while running.</summary>
+    public void UpdateFrameRate()
+    {
+        if (!IsRecording || _system is not { } system) return;
+        Volatile.Write(ref _framePeriod, 1.0 / DisplayFrequency(system));
     }
 
     /// <summary>Call when the player joins a world, or leaves one (null).</summary>
@@ -153,6 +170,13 @@ public sealed class SessionRecorder
                 MissedFrames = _missedFrames,
                 DroppedFrames = _droppedFrames,
                 AllocatedBytes = _allocatedBytes,
+            };
+            _session.Performance = new PerformanceStats
+            {
+                CaptureMicroseconds = _captureTimes.Summarise(),
+                AppCpuPercent = CpuPercentSince(_cpuAtStart, Elapsed),
+                DisplayHz = _displayHz,
+                VRFrames = VRFramesSince(_vrStatsAtStart),
             };
             LastSession = _session;
             await SessionFile.SaveAsync(Path.Combine(FolderPath!, SessionFile.FileName), _session);
@@ -213,10 +237,13 @@ public sealed class SessionRecorder
                 _droppedFrames++;
             }
 
+            TimeSpan work = Stopwatch.GetElapsedTime(seenAt);
+            if (framesSeen > 1) _captureTimes.Add(work.Ticks / TimeSpan.TicksPerMicrosecond);
+
             // Sleep until just before the next frame, then check every half millisecond.
             // Timed from when this frame was seen, because SteamVR's "seconds since vsync"
             // can be negative, and trusting it made capture skip every other frame.
-            double untilNextFrame = _framePeriod - Stopwatch.GetElapsedTime(seenAt).TotalSeconds - EarlyWakeSeconds;
+            double untilNextFrame = Volatile.Read(ref _framePeriod) - work.TotalSeconds - EarlyWakeSeconds;
             if (untilNextFrame > 0) timer.Wait(untilNextFrame);
         }
 
@@ -287,6 +314,41 @@ public sealed class SessionRecorder
         ulong mask = 0;
         foreach (TrackedDevice device in devices) mask |= 1UL << device.Index;
         return mask;
+    }
+
+    private static TimeSpan CpuTime()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.TotalProcessorTime;
+    }
+
+    /// <summary>CPU use as Task Manager shows it: 100 means every core was busy.</summary>
+    private static double CpuPercentSince(TimeSpan cpuAtStart, TimeSpan elapsed)
+    {
+        double busySeconds = (CpuTime() - cpuAtStart).TotalSeconds;
+        double availableSeconds = elapsed.TotalSeconds * Environment.ProcessorCount;
+        return availableSeconds > 0 ? Math.Round(100 * busySeconds / availableSeconds, 2) : 0;
+    }
+
+    /// <summary>SteamVR's running frame counts for the app in the headset, or null if it has none.</summary>
+    private static Compositor_CumulativeStats? ReadVRStats()
+    {
+        if (OpenVR.Compositor is not { } compositor) return null;
+
+        var stats = new Compositor_CumulativeStats();
+        compositor.GetCumulativeStats(ref stats, (uint)Marshal.SizeOf<Compositor_CumulativeStats>());
+        return stats.m_nPid == 0 ? null : stats;
+    }
+
+    private static VRFrameCounts? VRFramesSince(Compositor_CumulativeStats? atStart)
+    {
+        // The counts start again if VRChat restarts, so only compare counts from the same run.
+        if (atStart is not { } start || ReadVRStats() is not { } end || start.m_nPid != end.m_nPid) return null;
+
+        return new VRFrameCounts(
+            (long)end.m_nNumFramePresents - start.m_nNumFramePresents,
+            (long)end.m_nNumDroppedFrames - start.m_nNumDroppedFrames,
+            (long)end.m_nNumReprojectedFrames - start.m_nNumReprojectedFrames);
     }
 
     private static double DisplayFrequency(CVRSystem system)

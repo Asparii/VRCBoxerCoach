@@ -42,8 +42,13 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      # dotnet test only builds the test projects, so build everything first.
+      # This catches an app that doesn't compile before a release is made.
+      - name: Build
+        run: dotnet build "$SOLUTION" --configuration Release
+
       - name: Test
-        run: dotnet test "$SOLUTION" --configuration Release
+        run: dotnet test "$SOLUTION" --configuration Release --no-build
 
   release:
     if: github.event_name == 'push'
@@ -66,7 +71,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24.x
 

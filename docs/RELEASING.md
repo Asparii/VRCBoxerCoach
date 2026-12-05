@@ -9,7 +9,7 @@ Releases are automatic. Merging to a branch is the release.
 
 CI (`.github/workflows/ci.yml`) does four things in order:
 
-1. Runs the tests.
+1. Builds every project (so an app that doesn't compile is caught here) and runs the tests.
 2. Lets semantic-release pick the version and create the tag and GitHub release.
 3. Builds the app from that tag and attaches the Velopack installer and update files to the release.
 4. After a stable release, moves `beta` up to it.

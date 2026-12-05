@@ -11,6 +11,11 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — not started.
+- **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
+- **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`.
+- **Still to check:**
+  - the next beta update is the first installed by the 64-bit `Update.exe`: **Check now**, then **Restart now**, should still work;
+  - the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-05.

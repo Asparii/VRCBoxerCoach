@@ -157,6 +157,7 @@ public partial class MainWindow : Window
         _checking = true;
 
         UpdateText.Text = "Checking for updates…";
+        RestartButton.Visibility = Visibility.Collapsed;
         try
         {
             // Off the UI thread, because preparing a download can take a while.
@@ -166,7 +167,8 @@ public partial class MainWindow : Window
 
             UpdateText.Text = ready is null
                 ? "Up to date."
-                : $"Version {ready.Version} is ready. It installs the next time you start the app.";
+                : $"Version {ready.Version} is ready. It installs the next time you start the app, or restart now.";
+            RestartButton.Visibility = ready is null ? Visibility.Collapsed : Visibility.Visible;
         }
         catch (Exception ex)
         {
@@ -175,6 +177,22 @@ public partial class MainWindow : Window
         finally
         {
             _checking = false;
+        }
+    }
+
+    private void Restart_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!_updates.RestartToInstallUpdate())
+            {
+                UpdateText.Text = "No update is waiting.";
+                RestartButton.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch (Exception ex)
+        {
+            UpdateText.Text = $"Couldn't restart. {ex.Message}";
         }
     }
 }

@@ -22,11 +22,14 @@ namespace VRCBoxerCoach;
 public partial class MainWindow : Window
 {
     private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(4);
+    private static readonly TimeSpan OscLookInterval = TimeSpan.FromSeconds(10);
 
     private readonly UpdateService _updates = new();
     private readonly SteamVRConnection _steamVR = new();
     private readonly SessionRecorder _recorder = new();
     private readonly VRChatLogWatcher _vrchatLog = new();
+    private readonly VRChatOsc _osc = new();
+    private readonly VRChatOscState _oscState = new();
     private readonly CancellationTokenSource _closing = new();
     // Twice a second: often enough for the recording timer, light while recording (DESIGN.md §6).
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -37,6 +40,7 @@ public partial class MainWindow : Window
     private bool _ticking;
     private string? _recordingNote;
     private string? _worldId;
+    private long _lastOscLook;
     private CancellationTokenSource? _updateDownload;
 
     public MainWindow()
@@ -50,9 +54,11 @@ public partial class MainWindow : Window
         _statusTimer.Tick += StatusTimer_Tick;
         _statusTimer.Start();
         _ = _vrchatLog.RunAsync(_closing.Token);
+        _ = _osc.RunAsync(_closing.Token);
         _steamVR.Update();
         ShowSteamVR();
         ShowWorld();
+        ShowOsc();
         ShowRecording();
 
         if (!_updates.IsInstalled)
@@ -120,6 +126,7 @@ public partial class MainWindow : Window
 
             if (changed) ShowSteamVR();
             ShowWorld();
+            ShowOsc();
             ShowRecording();
         }
         finally
@@ -153,6 +160,39 @@ public partial class MainWindow : Window
             : "Another world";
     }
 
+    private void ShowOsc()
+    {
+        bool running = _steamVR.IsVRChatRunning;
+        while (_osc.TryTake(out ReceivedValue received))
+        {
+            if (running && _oscState.Set(received.Address, received.Value) is { } text)
+                _recorder.AddEvent(received.Address, text, received.Timestamp);
+        }
+
+        if (!running)
+        {
+            _oscState.Clear();
+        }
+        else if (_oscState.Values.Count == 0 && Stopwatch.GetElapsedTime(_lastOscLook) > OscLookInterval)
+        {
+            _lastOscLook = Stopwatch.GetTimestamp();
+            _osc.ReadCurrentValues();
+        }
+
+        OscText.Text = _osc.Error is { } error ? $"Couldn't start OSC. {error}"
+            : !running ? "—"
+            : _oscState.Values.Count == 0 ? "Waiting for VRChat. If this stays, turn on OSC in VRChat: Action Menu → Options → OSC → Enabled."
+            : DescribeOsc();
+    }
+
+    private string DescribeOsc()
+    {
+        string text = "Connected";
+        if (_oscState.TrackingDescription is { } tracking) text += $" · {tracking}";
+        if (_oscState.IsAfk) text += " · AFK";
+        return text;
+    }
+
     private void ShowRecording()
     {
         bool recording = _recorder.IsRecording;
@@ -179,7 +219,8 @@ public partial class MainWindow : Window
             try
             {
                 _updateDownload?.Cancel(); // no update downloads while recording
-                await _recorder.StartAsync(system, _steamVR.Devices, _worldId, _updates.CurrentVersion ?? "development build");
+                await _recorder.StartAsync(
+                    system, _steamVR.Devices, _worldId, _oscState.Values, _updates.CurrentVersion ?? "development build");
                 _recordingNote = null;
             }
             catch (Exception ex)

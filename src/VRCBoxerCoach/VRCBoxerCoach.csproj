@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VRCBoxerCoach</AssemblyName>
+
+    <!-- Use Program.Main (runs Velopack first) instead of WPF's generated entry point. -->
+    <StartupObject>VRCBoxerCoach.Program</StartupObject>
+
+    <!-- Local builds only. CI overrides this with the release version from the Git tag. -->
+    <Version>0.0.0-local</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CI installs the vpk tool at this same version. Keep Include and Version on one line. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+</Project>

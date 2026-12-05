@@ -1,0 +1,12 @@
+# Build output
+bin/
+obj/
+publish/
+Releases/
+TestResults/
+*.user
+.vs/
+.idea/
+
+# Private: VRChat logs (contain other players' names), raw recordings, scratch files
+local/

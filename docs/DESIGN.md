@@ -1,0 +1,757 @@
+# VRCBoxerCoach — Design Document
+
+> Repository: `Asparii/VRCBoxerCoach` (public).
+
+| | |
+|---|---|
+| Status | Draft 1 — agreed with the owner on 2026-12-05 |
+| Audience | The owner, testers and contributors |
+| Source of truth | Yes. Code, issues and PRs follow this document. |
+
+## Status
+
+- **Current milestone:** M0 — in progress. The repo and its one-time settings are done. Next: the app skeleton.
+- **Last updated:** 2026-12-05.
+
+Update this section in the PR that finishes each milestone.
+
+---
+
+## 0. How to use this document (read first)
+
+The tags below say how much freedom you have:
+
+| Tag | Meaning | What you do |
+|---|---|---|
+| **[DECIDED]** | The owner made this decision. | Follow it. Don't change it, reopen it, or work around it. If it seems wrong, explain why and ask. |
+| **[OPEN]** | Not decided yet. | Don't pick for the owner. Present 2–3 options with a recommendation and wait for an answer. |
+| **[VERIFY]** | A technical claim that hasn't been confirmed yet. | Test it before building on it. Record the result in §18 in the same PR. |
+| **[LATER]** | Out of scope for v1. | Don't build it, and don't add "hooks" for it. |
+
+Also:
+- If this document and the code disagree, stop and ask which one is right.
+- If something isn't covered here, ask. Don't invent requirements, features or settings.
+- The owner is not a full-time developer. Explain choices in plain English, keep changes small, and prefer the simplest design that meets the requirement.
+
+---
+
+## 1. Goal
+
+VRCBoxerCoach is a Windows 11 desktop app for VRChat players who box using full body tracking. It records their tracked movement while they box. After the session, it shows feedback on their form based on real boxing technique.
+
+The app uses **the same pose data VRChat receives**, so its feedback never contradicts what the player saw on their avatar.
+
+### v1 success criteria
+
+- **S1:** A tester installs once and then gets updates automatically, on the channel they chose (Main or Beta).
+- **S2:** In the boxing world, sessions record automatically with no clicks needed. Manual start/stop is also available.
+- **S3:** After a session, the app shows per-session, per-round and per-punch feedback that is consistent with what VRChat displayed (see R1).
+- **S4:** The app does not measurably reduce VRChat's performance. The budget is set from measurements in M1.
+- **S5:** The owner can understand, build and release the app without being a full-time developer.
+
+---
+
+## 2. Users and context
+
+- **Users [DECIDED]:** the owner plus a few testers. Testers use the Beta channel.
+- **Platform [DECIDED]:**
+  - Windows 11 x64.
+  - PC VR through SteamVR.
+  - VRChat running on SteamVR.
+  - Standalone Quest (no PC) is not possible.
+- **Boxing world:** `wrld_056ab5d5-e054-4ea7-ad85-dedc734ed7b5` (display name: O2).
+  - It has match rounds that can be customised in-world.
+  - The owner knows the world's creator, but **the design must not require changes to the world [DECIDED].** World changes may only add optional extras.
+- **Performance context:** VRChat is CPU-heavy and mostly loads about 2 cores. VRCBoxerCoach runs alongside it during VR sessions.
+
+---
+
+## 3. Scope
+
+### In v1
+
+1. Self-updating install with a Main/Beta channel choice (§12).
+2. Capture of SteamVR poses (headset, controllers, trackers) plus VRChat state (§7).
+3. Automatic session recording in the boxing world, with manual override (§9).
+4. Rounds from activity detection, plus world round events if the investigation finds them (§9.3, Appendix A).
+5. After-session analysis of these metric groups: punches, guard and head, movements, lower body, elbows (§10).
+6. Coaching rules with defaults based on real boxing technique. Users can change the thresholds (§10.3).
+7. Desktop review UI: stats and a timeline of flagged moments (§11).
+8. Local storage with a size cap, pinning, and oldest-first clean-up (§9.5).
+9. Opt-in debug data sent to the owner's GlitchTip server (§13).
+10. Parity test world and parity report, built **before** metrics (M2).
+
+### Later [LATER] — don't build in v1
+
+- **VR overlay** (recording status plus start/stop in the headset). First candidate after v1. The owner said: "if it complicates v1, do it later".
+- Live coaching cues during rounds. v1 is after-session only.
+- 3D replay of recordings.
+- **Mode 2 (analysing another player's form): future idea only.** No design work and no hooks.
+- Code signing.
+
+### Non-goals (never)
+
+- Modifying VRChat, injecting into it, reading its memory, or intercepting its network traffic. All of these break VRChat's Terms of Service and its anti-cheat.
+- Uploading raw recordings or VRChat log content anywhere.
+- Requiring edits to the boxing world.
+
+---
+
+## 4. Hard rules (invariants)
+
+These apply to every change.
+
+- **R1 — Pose parity.**
+  - All analysis uses the pose data VRChat receives: SteamVR device poses in the standing room coordinates (`TrackingUniverseStanding`), with VRChat's calibration and scale reproduced (§8).
+  - Metrics are based on **tracked** points. Joints that VRChat estimates with its body-fitting (IK), rather than tracking, are labelled "estimated", or not shown.
+  - Never "improve" data in a way that makes the app disagree with what VRChat showed.
+- **R2 — Performance.**
+  - Recording must not measurably affect VRChat (budget: §14).
+  - No heavy work during recording. Analysis happens after the session.
+- **R3 — Privacy.**
+  - Recordings stay on the user's PC.
+  - Debug data is opt-in, limited to the allow-list in §13, and never includes identities or recordings.
+- **R4 — Simplicity.**
+  - Prefer fewer projects, fewer dependencies and fewer settings.
+  - Ask before adding a dependency, a project or a setting.
+- **R5 — VRChat-safe inputs only.** The only inputs are:
+  - the SteamVR (OpenVR) API;
+  - VRChat OSC (read-only in v1);
+  - VRChat's own log files on disk;
+  - files the user picks.
+- **R6 — Never interrupt a VR session.**
+  - No modal dialogs while recording.
+  - Updates install at the next app start.
+  - Nothing steals focus.
+- **R7 — Honest metrics.**
+  - A metric only appears when the trackers it needs are present.
+  - When it can't be shown, say why (e.g. "needs elbow trackers").
+  - Low-confidence data (for example position from motion-sensor (IMU) trackers) is flagged.
+
+---
+
+## 5. Hardware support
+
+### Supported [DECIDED]
+
+- **Headsets:** any SteamVR headset. No brand-specific code.
+- **Controllers:** required.
+- **Body trackers:** Vive/Tundra (base stations), SlimeVR and other motion-sensor (IMU) trackers, Vive Ultimate.
+- **Quest body tracking** (Virtual Desktop / Steam Link): not targeted in v1. It may work, but isn't tested or promised (O11).
+- **Minimum to use the app [DECIDED]:** headset + controllers. Features switch on as more trackers are present.
+
+### What each feature needs
+
+| Feature group | Headset + controllers | + hip | + feet | + elbows |
+|---|---|---|---|---|
+| Punches | ✔ | better body reference | — | — |
+| Guard and head | ✔ | — | — | — |
+| Movements: slip, roll | ✔ (from headset) | better | — | — |
+| Movements: step back, footwork | approximate (headset/hip travel) | better | ✔ steps | — |
+| Movements: pivots | — | hip rotation | ✔ foot rotation | — |
+| Lower body (stance, hip rotation, weight shift) | — | needed | needed | — |
+| Elbows (flare, telegraphing) | — | — | — | ✔ |
+
+### Motion-sensor (IMU) trackers
+
+These trackers (SlimeVR and similar) give reliable rotation, but their positions come from a body model and drift over time. Metrics that depend on their position carry a confidence flag (R7).
+
+---
+
+## 6. Architecture
+
+```
+SteamVR (OpenVR) ──► Pose capture ─────┐
+VRChat OSC (OSCQuery) ─► VRChat state ─┼─► Recorder ──► session files (local)
+VRChat output log ─► Log watcher ──────┘        │
+ (world joins, round events)                    ▼
+                                    Analysis (after the session)
+                     clean → body model → calibration/scale → rounds →
+                     events (punches, movements) → metrics → rules
+                                                ▼
+                                    Desktop UI (status, review, settings)
+
+Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug data (Sentry SDK → GlitchTip, opt-in)
+```
+
+### Projects [DECIDED; ask before adding more]
+
+| Path | What it contains |
+|---|---|
+| `src/VRCBoxerCoach/` | The WPF app: UI, pose capture (OpenVR), OSC, log watcher, recorder, updater, storage manager, debug data. |
+| `src/VRCBoxerCoach.Core/` | A class library with **no** Windows, WPF or VR dependencies: pose types, recording format, body model, calibration and scale maths, rounds, event detection, metrics, rules. All logic lives here so it can be tested with recordings. |
+| `tests/VRCBoxerCoach.Core.Tests/` | xUnit tests for Core. |
+| `tools/parity-world/` | UdonSharp script(s) and setup notes for the parity world. The Unity project itself stays local and isn't committed. |
+
+### Threads
+
+- **Capture thread:** does one small piece of work per display frame. It must not allocate memory in steady state. Its priority is set from M1 measurements (O3).
+- **Writer thread:** receives frames from the capture thread through a queue and writes them to disk in buffered blocks.
+- **UI thread:** while recording, status updates are throttled to about 2 per second.
+- **Analysis:** a background task, started after the session, at below-normal priority.
+
+---
+
+## 7. Data sources
+
+### 7.1 SteamVR poses
+
+- **Bindings:** Valve's `openvr_api.cs` and `openvr_api.dll` from ValveSoftware/openvr (BSD-3 licence). They're vendored at a pinned version.
+- **App type:** `VRApplication_Background`.
+  - It doesn't start SteamVR.
+  - If SteamVR isn't running, show "Waiting for SteamVR" and retry every few seconds.
+  - The overlay type comes with the VR overlay [LATER].
+- **Coordinates:** `TrackingUniverseStanding` (the same as VRChat).
+- **Sampling:**
+  - Sample once per display frame, using the frame counter from `GetTimeSinceLastVsync` to detect each new frame.
+  - Record **unpredicted** poses (prediction time 0) with timestamps.
+  - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
+- **Per device, per frame:**
+  - position;
+  - rotation (as a quaternion);
+  - velocity;
+  - angular velocity;
+  - tracking result;
+  - a pose-valid flag.
+- **Velocity:** prefer the driver's velocity. If a driver reports zero, fall back to filtered differences between positions.
+- **Device info:**
+  - device class (headset / controller / tracker);
+  - model;
+  - tracking system (e.g. `lighthouse`, `slimevr`);
+  - controller role;
+  - the SteamVR tracker role, as a hint only. VRChat assigns trackers by position, not by SteamVR role (§8).
+- **Lost tracking:**
+  - Flag frames with an invalid pose.
+  - For parity comparisons, mirror VRChat's "Freeze Tracking on Disconnect" (hold the last pose).
+  - Exclude flagged frames from metrics.
+- **Converting to Unity/VRChat coordinates** (for parity only): OpenVR is right-handed with −Z forward. Convert positions as (x, y, −z) and rotations as (−x, −y, z, w).
+
+### 7.2 VRChat OSC (read-only in v1)
+
+- **Users must turn OSC on** in VRChat (Action Menu → Options → OSC). If no OSC data arrives, onboarding explains how.
+- **Receiving:** use OSCQuery discovery (the `VRChat.OSCQuery` package, MIT licence) so the app works alongside other OSC apps.
+  - Whether VRChat sends to several OSCQuery apps at once is [VERIFY] (U6).
+  - Which OSC library to pair with it is O4.
+- **Read:**
+  - `/avatar/change`;
+  - `/avatar/eyeheight`;
+  - `/avatar/parameters/TrackingType`, `Seated`, `InStation`, `AFK`, `VRMode`.
+- **OSC only sends values when they change,** so read starting values through OSCQuery.
+- **Nothing is sent to VRChat in v1.**
+
+### 7.3 VRChat log file
+
+- **Where:** the newest `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat\output_log_*.txt`.
+- **Reading:**
+  - Read it while VRChat runs, opened in shared read mode (never lock it).
+  - Handle a new file appearing when VRChat restarts.
+- **World detection:** lines that contain the joined world's ID (e.g. "Joining wrld_…"). The exact format is [VERIFY] (U9).
+- **Round events:** unknown until the M3 investigation (Appendix A).
+- **Privacy:** the log contains other players' names.
+  - Pull out only the specific facts needed (world ID, round event).
+  - Never store, display or send raw log lines.
+
+### 7.4 Parity world (M2)
+
+- **What:** a private VRChat world, uploaded for the owner only. An UdonSharp script runs every frame, in `Update` (not `LateUpdate`, which has a reported bug).
+- **What it reads for the local player:**
+  - `GetTrackingData` for head, left hand and right hand;
+  - `GetBonePosition` / `GetBoneRotation` for hips, spine, chest, head, upper arms, lower arms, hands, upper legs, lower legs and feet.
+- **Logging:**
+  - It writes one compact `Debug.Log` line per frame with a fixed prefix and format version, e.g. `[BFPARITY] v1 …`.
+  - It may need the launch option `--enable-udon-debug-logging` [VERIFY] (U5).
+- **Parity check (developer mode in the app):**
+  1. Read those lines.
+  2. Line up timing using head movement.
+  3. Fit position, rotation and scale between SteamVR coordinates and VRChat's world.
+- **The parity check reports:**
+  - the scale factor *s*;
+  - the offset from each controller model to VRChat's hand bone;
+  - which body part VRChat assigned each tracker to;
+  - latency;
+  - error for each estimated joint.
+- **Output:** `docs/parity-report.md`. Its numbers drive §8.
+
+---
+
+## 8. Reproducing VRChat's processing (parity model)
+
+- **Tracked points:** VRChat pins the avatar's head, hands, hip, feet, chest, elbows and knees (whichever are tracked) to:
+  - the tracker pose,
+  - plus a fixed calibration offset,
+  - times the scale factor.
+  
+  All three can be reproduced. Rotations are identical, and positions are exact up to the fixed offset.
+- **Estimated joints:** VRChat's body-fitting (IK) fills in spine, shoulders, and any untracked elbows and knees. It also adapts the pose to the avatar's proportions. These can't be reproduced exactly, so per R1 they're labelled "estimated" or not used for coaching.
+- **Calibration:**
+  - VRChat assigns trackers **by position** at calibration and ignores trackers outside its calibration range.
+  - **Primary method:** when OSC `TrackingType` changes to full body, take the poses from that moment and copy the assignment and offsets ([VERIFY] U1, U2).
+  - **Fallback:** O7.
+- **Scale:**
+  - *s* depends on the avatar's eye height (`/avatar/eyeheight`), the user's VRChat Player Height setting, and VRChat's measurement mode (height or arm span).
+  - The user enters their Player Height and measurement mode in Settings, copied from VRChat.
+  - The exact formula is [VERIFY] (U4) via the parity world.
+- **Speeds and distances:**
+  - Show the **real-world** value. Optionally also show the in-world value (real × *s*), which is what an in-world speed meter would display.
+  - Body-relative metrics (normalised by the user's height and arm span) don't change with scale.
+
+---
+
+## 9. Sessions, recording and rounds
+
+### 9.1 Starting and stopping recording [DECIDED: automatic + manual override]
+
+- **The app is launched manually [DECIDED].** It doesn't auto-start with Windows or SteamVR.
+- **Recording starts automatically when all of these are true:**
+  - SteamVR is running;
+  - VRChat is running;
+  - the user is in a world from the "boxing worlds" list (by default just the boxing world above; a setting allows any world);
+  - boxing activity is detected.
+- **Recording stops automatically when:**
+  - the user leaves the world;
+  - VRChat closes;
+  - or there's been no activity for the idle timeout (O6).
+- **Manual override:** Start and Stop buttons in the desktop window always win.
+
+### 9.2 Session
+
+One continuous recording, containing rounds.
+
+### 9.3 Rounds [DECIDED: activity detection + world rounds]
+
+1. **Activity-based:** always available. The session splits into work and rest periods.
+2. **World round events:** if the investigation (M3, Appendix A) finds round start/stop lines in the VRChat log, those take priority.
+   - World edits are optional, and only for an extra benefit. The design must work without them.
+
+### 9.4 Recording format
+
+- **Layout:** one folder per session.
+  - `session.json`: format version, app version, start and end times, devices, calibration, scale, world ID, pinned flag, summary.
+  - `poses.bin`: versioned binary frames, compressed.
+  - `analysis.json`: the results. Can be regenerated when rules change.
+- **Readers must accept older format versions.** Recordings must survive app updates and channel switches, including downgrades.
+
+### 9.5 Storage [DECIDED]
+
+- **Location:** `%LocalAppData%\VRCBoxerCoach.Data\`.
+  - This is outside Velopack's install folder (`%LocalAppData%\VRCBoxerCoach\`), so updates never touch it.
+  - Whether uninstall leaves it alone is [VERIFY] (U11).
+- **Size cap:** **5 GB by default**, changeable in Settings. Settings shows how much space is used.
+- **Clean-up:** after each session and at startup, delete the oldest **unpinned** sessions until under the cap.
+- **Pinned sessions are never deleted automatically.** If pinned sessions alone exceed the cap, show a warning and delete nothing.
+- **Size estimate:** roughly 260 MB per hour before compression (11 devices × ~52 bytes × 120 Hz). Measure the real figure in M1.
+
+---
+
+## 10. Analysis and coaching
+
+### 10.1 Pipeline (runs after each session, and can be re-run)
+
+1. Load.
+2. Clean (lost tracking, glitches).
+3. Build the body frame: origin at the pelvis or under the headset, facing forward, up = vertical.
+4. Apply calibration and scale (§8).
+5. Detect stance (orthodox or southpaw; the user can override).
+6. Split into rounds and active periods.
+7. Detect events (punches, movements).
+8. Compute metrics.
+9. Evaluate rules.
+10. Produce feedback items.
+
+### 10.2 Metric catalogue (v1)
+
+Parity column: **E** = exact; **E×s** = exact, with a scaled in-world value available; **Est** = estimated (labelled).
+
+| ID | Metric | Needs | Parity |
+|---|---|---|---|
+| P1 | Punch count and type: jab, cross, lead/rear hook, lead/rear uppercut; head or body target | Headset + controllers | E |
+| P2 | Peak hand speed | Controllers | E×s |
+| P3 | Time to peak and extension (fraction of arm length) | Controllers | E |
+| P4 | Retraction time | Controllers | E |
+| P5 | Return to guard after a punch | Headset + controllers | E |
+| P6 | Non-punching hand stays at guard | Headset + controllers | E |
+| G1 | Guard height between punches (hands relative to chin) | Headset + controllers | E |
+| G2 | Guard-drop events | Headset + controllers | E |
+| H1 | Chin and head position (tilt, forward lean) | Headset | E |
+| H2 | Head off the centre line while punching | Headset (+ hip) | E |
+| M1 | Slip: side head movement and return, with timing | Headset | E |
+| M2 | Roll / bob-and-weave: dip with a side-to-side path | Headset | E |
+| M3 | Step back and footwork steps | Headset/hip (approximate); feet (steps) | E (Est without feet) |
+| M4 | Pivots: foot and hip rotation | Hip + feet | E |
+| M5 | Stance kept after movement | Feet | E |
+| L1 | Stance width and angle | Feet | E |
+| L2 | Rear-foot pivot on cross and hook | Feet | E |
+| L3 | Hip rotation, and hip turning before the hand (kinetic chain timing) | Hip (+ controllers) | E |
+| L4 | Weight shift (pelvis over the feet) | Hip + feet | E |
+| E1 | Elbow flare on straight punches | Elbow trackers | E |
+| E2 | Telegraphing (hand or elbow pulls back first) | Controllers (+ elbows) | E |
+
+Shoulder roll and spine lean are estimated by VRChat's body-fitting unless a chest tracker is present. Don't coach on them in v1 unless the owner agrees.
+
+### 10.3 Coaching rules [DECIDED approach]
+
+- **Defaults come from real boxing form and technique.** Each one is turned into a measurable rule. Users can adjust thresholds in Settings (advanced section, with "reset to defaults").
+- **Rules file:** `src/VRCBoxerCoach.Core/Rules/default-rules.json`. Each rule has:
+  - `id`;
+  - `metric`(s);
+  - `technique` — the boxing principle in plain English;
+  - `condition` and `thresholds`;
+  - `severity`;
+  - `feedback` — the text shown to the user;
+  - `basis` — why this is correct technique;
+  - `confidence` — caveats, e.g. motion-sensor trackers.
+- **The owner reviews the whole default rule set** before it ships to testers (O10).
+- **Feedback output:**
+  - session summary;
+  - per-round summary;
+  - flagged moments with timestamps;
+  - the top 3 things to work on.
+
+---
+
+## 11. Desktop UI (v1)
+
+| Screen | Contents |
+|---|---|
+| Status (home) | Shows the state of SteamVR, VRChat, OSC and the current world, plus recording state and Start/Stop buttons. A clear message when something's missing (e.g. "Turn on OSC in VRChat"). |
+| Sessions | List with date, duration, rounds, size and a pin toggle. |
+| Session review | Summary, rounds, charts, a timeline of flagged moments, a per-punch table, and the top 3 focus areas. |
+| Settings | Update channel; units (metric by default, imperial option); VRChat Player Height and measurement mode; stance; boxing worlds list; auto-record on/off; storage cap; debug-data opt-in; rule thresholds (advanced). |
+| First run | Welcome, how to turn on OSC, debug-data consent (§13), channel choice. |
+
+- **Charts:** use a GPL-compatible charting library (O5).
+- **UX:**
+  - plain language;
+  - every hidden metric says why it's hidden;
+  - no dialogs during recording (R6).
+
+---
+
+## 12. Updates and releases [DECIDED]
+
+The full detail is in `docs/RELEASING.md`. This is a summary.
+
+- **Distribution:** Velopack, with updates hosted on GitHub Releases from the public repo. Free, no certificate.
+- **Branches:** `main` = stable (`v1.4.0`, channel `stable`); `beta` = pre-releases (`v1.5.0-beta.3`, channel `beta`).
+- **Versioning:** semantic-release reads Conventional Commit messages and sets the version.
+- **Pipeline:** `.github/workflows/ci.yml` runs the tests, makes the release, builds from the release tag, and attaches the Velopack files to the release. After a stable release, `beta` is moved up to it.
+- **In the app:**
+  - Main/Beta selector in Settings. On first run it defaults to the channel of the installer the user ran.
+  - Beta users also receive newer stable releases.
+  - Switching Beta → Main offers two choices: "Switch now" (installs the older stable version) or "Wait until Main catches up".
+- **Timing:** updates download in the background and install at the next app start (R6).
+- **`PACK_ID` never changes** after the first release, because it's the install folder name.
+- **Unsigned:** Windows SmartScreen warns on first install ("More info → Run anyway"). Later updates are downloaded by the app itself.
+- **Starter files:** `UpdateService.cs` and `Program.cs` were drafted before this doc and haven't been compiled yet. Make them build in M0.
+
+---
+
+## 13. Opt-in debug data [DECIDED]
+
+### Backend
+
+- The owner's self-hosted **GlitchTip** (Sentry-compatible), run with Docker Compose from a **separate repo** on the owner's server, over public HTTPS.
+- This repo only needs the endpoint (DSN), stored in app config. A public DSN is acceptable.
+
+### Client
+
+- Use the Sentry .NET SDK (MIT licence).
+- `SendDefaultPii = false`.
+- Remove usernames from file paths in stack traces.
+- Don't attach logs or recordings.
+
+### Consent [DECIDED]
+
+- A first-launch screen, with **"Send debug data" as the highlighted (default) button**.
+- The user must actively click a choice. Nothing is sent until they do.
+- Changeable any time in Settings.
+- The screen lists exactly what's sent.
+
+### Allow-list (only these fields; adding one needs owner approval and a `PRIVACY.md` update)
+
+- App version, channel, and a random install ID (resettable).
+- OS version and build; CPU model, cores and threads; total RAM; GPU model and driver version.
+- SteamVR version; headset model and refresh rate; controller model.
+- Tracker count, tracking system, and the role assigned to each tracker (e.g. hip, left foot, left elbow).
+- Crashes: exception and stack trace, with paths cleaned.
+- Stutters:
+  - capture loop missed frames or ran over budget;
+  - UI frozen for more than 250 ms;
+  - long garbage-collection pauses.
+- Per-session performance summary:
+  - app CPU %;
+  - capture timing percentiles;
+  - VR frame timing (dropped and reprojected frame percentiles) — [VERIFY] (U8).
+
+### Never sent
+
+- VRChat usernames or user, avatar, world or instance IDs.
+- Log lines.
+- Poses or recordings.
+- File paths containing usernames.
+- IP addresses must not be stored (configure GlitchTip to scrub them; that's the owner's server setup).
+
+### Privacy notice
+
+`PRIVACY.md` in the repo describes all of the above in plain English. It's written in M6.
+
+---
+
+## 14. Performance [OPEN budget — set in M1]
+
+- **Context:** VRChat is CPU-bound and mostly uses about 2 cores.
+- **M1 measures, on the owner's PC:**
+  - VRChat's CPU use;
+  - VRCBoxerCoach's CPU use while recording;
+  - capture-loop timing (median and 99th percentile);
+  - missed frames;
+  - SteamVR frame timing with and without VRCBoxerCoach running (an A/B comparison).
+- **Then:** a budget is proposed from the measurements, and the owner approves it.
+- **Guidelines until the budget is set:**
+  - no GPU work beyond the normal WPF window;
+  - no memory allocation in the capture loop;
+  - disk writes buffered on the writer thread;
+  - UI throttled while recording;
+  - analysis only after the session, at below-normal priority;
+  - near-zero CPU when SteamVR isn't running.
+
+---
+
+## 15. Testing and verification
+
+- **Unit tests (Core):**
+  - synthetic poses for each metric and rule;
+  - recording-format round trips, including reading older versions.
+- **Recorded test files:**
+  - Short real sessions recorded by the owner, stored in `tests/fixtures/`, each under 5 MB.
+  - Saved expected outputs ("golden" files) catch regressions.
+  - Record clear examples of each technique: good jab, dropped guard, slip, pivot, and so on.
+- **Parity:** the M2 report. Re-run it whenever calibration or scale code changes.
+- **Manual VR testing:** automated tests can't cover VR. Every PR that changes behaviour includes a step-by-step VR test checklist for the owner.
+- **CI:** build and tests on `windows-latest` (`ci.yml`).
+
+---
+
+## 16. Tech stack and dependencies [DECIDED]
+
+- **Stack:** C# / .NET 10, WPF, Windows 11 x64.
+- **Licence:** GPL-3.0. Every dependency must have a GPL-3.0-compatible licence (MIT, BSD, Apache-2.0, LGPL, GPL).
+- **Approved:**
+  - Velopack (MIT);
+  - OpenVR bindings (BSD-3);
+  - VRChat.OSCQuery (MIT);
+  - Sentry .NET SDK (MIT);
+  - xUnit.
+- **Need the owner's approval:**
+  - OSC library (O4);
+  - charting library (O5);
+  - anything else.
+- **Secrets:** none in the repo. CI uses only the built-in `GITHUB_TOKEN`.
+
+---
+
+## 17. Milestones
+
+Each milestone is one or more PRs into `beta`. A milestone is done when its "Done when" is met and the owner has tested it.
+
+### M0 — Foundation and update pipeline
+
+- **Goal:** testers install once, early, and get every update after that.
+- **Work:**
+  - toolchain check;
+  - create the repo and settings (RELEASING.md "One-time setup");
+  - solution layout (§6), in `VRCBoxerCoach.slnx` (D22);
+  - the starter update files compile;
+  - a minimal Status window;
+  - a minimal Settings screen with only the update channel (D21);
+  - `ci.yml` green.
+- **Done when:**
+  - `v1.0.0-beta.1` installs from its Setup.exe;
+  - a following beta installs automatically on the next start;
+  - the first stable release, `v1.0.0`, is made from the M0 app (D20);
+  - the channel switch works in both directions.
+
+### M1 — Capture and measurement
+
+- **Work:**
+  - pose capture (§7.1) with a device list in the UI;
+  - recorder and format v1 (§9.4);
+  - OSC state (§7.2);
+  - log watcher with world detection (§7.3);
+  - manual Start/Stop;
+  - performance measurement (§14).
+- **Resolves:** U6, U7, U9, U10, plus the recording size; proposes O3.
+- **Done when:** the owner records a real session in the boxing world, the app shows the devices and world correctly, and the performance numbers are reported.
+
+### M2 — Parity world and report
+
+- **Work:**
+  - UdonSharp script and setup notes (§7.4);
+  - the app's parity-check mode;
+  - `docs/parity-report.md`.
+- **Resolves:** U1–U5.
+- **Done when:** the report gives *s*, hand offsets, tracker assignment and latency for the owner's setup, and the owner accepts it.
+
+### M3 — World round-event investigation (can run alongside M1/M2)
+
+- Follow Appendix A.
+- **Resolves:** O8.
+
+### M4 — Body model, calibration, sessions and rounds
+
+- **Work:**
+  - calibration and scale from §8 using the M2 results;
+  - automatic recording (§9.1);
+  - round detection (§9.3).
+- **Done when:** recordings start and stop correctly in the boxing world, and the round boundaries match what the owner remembers.
+
+### M5 — Metrics, rules and review UI
+
+- **Work:**
+  - the metrics in §10.2;
+  - `default-rules.json` with technique basis;
+  - the Sessions and Session review screens.
+- **Owner:** reviews the rule set (O10).
+- **Done when:** a session review shows correct, understandable feedback for recorded examples of each technique.
+
+### M6 — Storage, debug data and privacy
+
+- **Work:**
+  - size cap, pinning and clean-up (§9.5);
+  - Sentry/GlitchTip integration and the consent screen (§13);
+  - `PRIVACY.md`.
+- **Done when:** clean-up behaves correctly at the cap, and a test event reaches GlitchTip containing only allow-listed fields.
+
+### M7 — Tester beta hardening
+
+- **Work:**
+  - onboarding polish;
+  - error messages;
+  - a performance A/B against the budget;
+  - a tester install guide.
+- **Then:** promote to `main`.
+
+### After v1 [LATER], in suggested order
+
+1. VR overlay.
+2. Live cues.
+3. 3D replay.
+4. Mode 2 (idea only).
+
+---
+
+## 18. Facts to verify [VERIFY]
+
+| ID | Claim to check | How | When |
+|---|---|---|---|
+| U1 | OSC `TrackingType` changes to its full-body value when the user calibrates (record its values) | Watch OSC while calibrating in VRChat | M1/M2 |
+| U2 | VRChat assigns trackers to body parts by position at calibration, within its calibration range | Parity world | M2 |
+| U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 |
+| U4 | Scale formula in height mode and arm-span mode | Parity world | M2 |
+| U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Test with and without the flag | M2 |
+| U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 |
+| U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
+| U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 |
+| U9 | The exact log line format for world joins | Read a real log | M1 |
+| U10 | Real recording size per hour | Measure | M1 |
+| U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
+| U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 |
+
+---
+
+## 19. Open decisions [OPEN] — ask the owner, don't choose
+
+| ID | Decision | Notes |
+|---|---|---|
+| O1 | App name and GitHub `OWNER/REPO` | **Resolved:** D19. |
+| O2 | Boxing world display name for the UI | The world ID is known. |
+| O3 | CPU budget and capture-thread priority | After the M1 measurements. |
+| O4 | OSC library, or a tiny built-in parser | Compare licence, size and simplicity. |
+| O5 | Charting library for WPF | Must be GPL-compatible and light. |
+| O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
+| O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |
+| O8 | Use of world round events | After M3. |
+| O9 | GlitchTip DSN / URL | From the owner's server setup. |
+| O10 | Sign-off on the default rule set | Owner reviews before testers get M5. |
+| O11 | Support for Quest body tracking | Not selected for v1. |
+
+---
+
+## 20. Decision log
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | Mode 1 only; Mode 2 is a future idea with no hooks | Keep v1 simple. |
+| D2 | Pose parity with VRChat is the core requirement | Feedback must never contradict what VRChat shows. |
+| D3 | Read SteamVR directly; VRChat through OSC and its log file only | Same data VRChat uses; VRChat-safe. |
+| D4 | C# .NET 10 + WPF | Fast and low-CPU, mature on Windows, well supported by tools, matches the update tooling. |
+| D5 | Velopack + GitHub Releases; `main` = stable, `beta` = beta; semantic-release | Free self-updating; simple branch model. |
+| D6 | No code signing for now | No spending; revisit later. |
+| D7 | GPL-3.0 | Owner's choice. Also keeps free open-source signing (SignPath Foundation) possible. |
+| D8 | Feedback after the session only, on the desktop | Simplest first. Live cues and the overlay come later. |
+| D9 | Rule defaults from real boxing technique, thresholds configurable | Trustworthy and tunable. |
+| D10 | Minimum hardware is headset + controllers; features turn on by tracker | Usable by everyone. |
+| D11 | Parity world built before metrics | Prove the data before building on it. |
+| D12 | App launched manually; recording automatic with manual override | Owner's choice. |
+| D13 | Rounds from activity detection + world events if available; no world edits required | Works in any case. |
+| D14 | Recordings local only, 5 GB default cap, pinning, oldest-first clean-up | Owner's choice. |
+| D15 | Opt-in debug data to self-hosted GlitchTip, first-launch prompt with "Send" highlighted | Owner's choice; strict allow-list. |
+| D16 | Work happens on feature branches with PRs into `beta`; the owner merges | Nothing ships without the owner. |
+| D17 | Units: metric by default, imperial setting | Owner's choice. |
+| D18 | Review view: stats + timeline now; 3D replay later | Owner's choice. |
+| D19 | Name: VRCBoxerCoach. Repo `Asparii/VRCBoxerCoach`; `PACK_ID` `VRCBoxerCoach` | Owner's choice (O1). `PACK_ID` never changes after the first release. |
+| D20 | First stable release (`v1.0.0`) at the end of M0, from the M0 app | Tests the whole update pipeline, including channel switching, before testers rely on it. Version numbers are only labels. |
+| D21 | M0 has a minimal Settings screen with only the update channel, saved as `settings.json` in the data folder | Needed to test the channel switch. Other settings arrive with their features. |
+| D22 | `.slnx` solution file | Short and readable, the .NET 10 default, and supported by current tools and Dependabot. |
+| D23 | Dependabot: one grouped PR a month for NuGet and one for CI actions, into `beta`. Alerts on; automatic security PRs off | Fewer PRs to review. Security PRs target the default branch (`main`), which would skip beta. |
+| D24 | Code stays plain and readable; comments are short and simple | Owner's choice: the owner should be able to follow the code. |
+
+---
+
+## 21. Glossary
+
+| Term | Meaning |
+|---|---|
+| **FBT** | Full body tracking: trackers on the hip, feet and so on. |
+| **SteamVR / OpenVR** | The VR runtime and its API. VRChat gets tracking from it, and so does VRCBoxerCoach. |
+| **Pose** | A position plus a rotation (and here, velocities) for one device at one moment. |
+| **IK** | Inverse kinematics: VRChat's estimate of joints that aren't tracked (body-fitting). |
+| **OSC / OSCQuery** | VRChat's local messaging protocol, and its discovery mechanism. |
+| **Udon / UdonSharp** | VRChat's world scripting, and its C# variant. |
+| **Parity** | VRCBoxerCoach's pose data matching what VRChat uses. |
+| **Channel** | The update stream: `stable` (Main) or `beta`. |
+| **Velopack** | The installer and self-update library. |
+| **semantic-release** | Tool that picks the version from commit messages and creates the GitHub release. |
+| **GlitchTip** | Self-hosted, Sentry-compatible crash and performance collector. |
+
+---
+
+## Appendix A — World round-event investigation (M3)
+
+**Goal:** find out whether VRChat's log records the boxing world's round or match start and stop, without changing the world.
+
+**Owner steps:**
+
+1. In Steam, right-click VRChat → Properties → Launch Options, and add `--enable-udon-debug-logging`.
+2. Join the boxing world. A private or friends-only instance keeps the log clean. Note the clock time.
+3. Set a short match: 2 rounds of 1 minute, 30 seconds rest. Write down the clock time of:
+   - match start;
+   - each round start and end;
+   - match end;
+   - any countdown or bell.
+4. Leave the world and close VRChat.
+5. Copy the newest `output_log_*.txt` from `%USERPROFILE%\AppData\LocalLow\VRChat\VRChat` into the repo's `local/` folder. It's git-ignored, and must **never** be committed because it contains other players' names.
+6. **Repeat steps 2–5 without the launch option** (remove it in Steam). Real users won't add launch options, so this tells us what's visible by default.
+7. Have both logs analysed against your noted times (analysis steps below).
+
+**Analysis steps:**
+
+1. Search near the noted times for lines that appear at each event. Look for anything mentioning the world, a timer, round, match, fight or bell.
+2. Report candidate lines, in which run (with or without the flag) they appeared, and whether they're reliable enough to use.
+3. Never paste other players' names into PRs or issues.
+
+**Outcomes:**
+
+- **Lines found without the flag:** use them (O8).
+- **Only with the flag:** ask the owner whether to tell users to add it.
+- **None:** activity detection only. Optionally, the owner can ask the creator for one log line per round event. That's an optional extra (§2).

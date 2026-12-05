@@ -1,0 +1,192 @@
+# CI and release pipeline
+#
+#   pull request to main/beta -> tests only
+#   push to beta              -> tests -> vX.Y.Z-beta.N (GitHub pre-release) -> Velopack "beta" channel
+#   push to main              -> tests -> vX.Y.Z        (GitHub release)     -> Velopack "stable" channel
+#                                       -> beta is brought up to the new stable tag
+#
+# Everything uses the built-in GITHUB_TOKEN: no secrets, no paid services.
+name: CI
+
+on:
+  pull_request:
+    branches: [main, beta]
+  push:
+    branches: [main, beta]
+
+permissions: {}
+
+env:
+  SOLUTION: VRCBoxerCoach.slnx
+  APP_PROJECT: src/VRCBoxerCoach/VRCBoxerCoach.csproj # the WinExe project; holds the Velopack PackageReference
+  PACK_ID: VRCBoxerCoach # Velopack app id: install folder is %LocalAppData%\VRCBoxerCoach. Never change it after the first release.
+  MAIN_EXE: VRCBoxerCoach.exe
+  DOTNET_VERSION: 10.0.x
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Test
+        run: dotnet test "$SOLUTION" --configuration Release
+
+  release:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.semantic.outputs.new_release_published }}
+      version: ${{ steps.semantic.outputs.new_release_version }}
+      tag: ${{ steps.semantic.outputs.new_release_git_tag }}
+      channel: ${{ steps.semantic.outputs.new_release_channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+
+      # Reads release.config.cjs. Creates the vX.Y.Z tag and GitHub release (pre-release on beta).
+      - name: Semantic release
+        id: semantic
+        uses: cycjimmy/semantic-release-action@ad51787758d9654d5a75150a89a6fa9b3ccef95e # v8.1.4
+        with:
+          semantic_version: 25.0.9
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # Builds from the immutable release tag and attaches the Velopack installer and update feed
+  # to the GitHub release semantic-release just created. Runs in this workflow because a
+  # release made with GITHUB_TOKEN does not trigger other workflows.
+  publish:
+    if: needs.release.outputs.published == 'true'
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 30
+    concurrency:
+      group: publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      TAG: ${{ needs.release.outputs.tag }}
+      CHANNEL: ${{ needs.release.outputs.channel }}
+      REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Check release outputs
+        run: |
+          if [[ "$TAG" != "v$VERSION" ]]; then
+            echo "::error::Tag '$TAG' does not match version '$VERSION'"
+            exit 1
+          fi
+          case "$CHANNEL" in
+            stable | beta) ;;
+            *) echo "::error::Unexpected channel '$CHANNEL' (check release.config.cjs)"; exit 1 ;;
+          esac
+
+      - name: Build
+        run: >-
+          dotnet publish "$APP_PROJECT"
+          --configuration Release --runtime win-x64 --self-contained
+          -p:Version="$VERSION" --output publish
+
+      # vpk must match the Velopack library version, so read it from the project file.
+      - name: Install vpk
+        run: |
+          vpk_version=$(sed -n 's/.*Include="Velopack" Version="\([^"]*\)".*/\1/p' "$APP_PROJECT" | head -n 1)
+          if [[ -z "$vpk_version" ]]; then
+            echo "::error::No Velopack PackageReference found in $APP_PROJECT"
+            exit 1
+          fi
+          dotnet tool install --global vpk --version "$vpk_version"
+
+      - name: Package
+        run: |
+          pre=()
+          if [[ "$CHANNEL" == beta ]]; then pre=(--pre); fi
+
+          # The previous release on this channel lets vpk build a small delta update.
+          if ! vpk download github --repoUrl "$REPO_URL" --channel "$CHANNEL" "${pre[@]}" --token "$GH_TOKEN"; then
+            echo "::warning::No previous $CHANNEL release to diff against; publishing a full package only."
+          fi
+
+          gh release view "$TAG" --json body --jq .body > release-notes.md
+
+          vpk pack --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish \
+            --mainExe "$MAIN_EXE" --channel "$CHANNEL" --releaseNotes release-notes.md
+
+      - name: Attach to the GitHub release
+        run: |
+          pre=()
+          if [[ "$CHANNEL" == beta ]]; then pre=(--pre); fi
+
+          vpk upload github --repoUrl "$REPO_URL" --tag "$TAG" --releaseName "$TAG" \
+            --merge --publish "${pre[@]}" --channel "$CHANNEL" --token "$GH_TOKEN"
+
+  # After a stable release, move beta up to it so the next beta is numbered after it
+  # (e.g. v1.5.0-beta.1 after v1.4.0). If beta already has newer commits, open a PR instead.
+  sync-beta:
+    if: needs.release.outputs.published == 'true' && needs.release.outputs.channel == 'stable'
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      TAG: ${{ needs.release.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: true # this job pushes the beta branch
+
+      - name: Bring beta up to the stable release
+        run: |
+          git fetch origin beta
+          if git merge-base --is-ancestor origin/beta HEAD && git push origin HEAD:refs/heads/beta; then
+            echo "beta fast-forwarded to $TAG"
+          elif [[ "$(gh pr list --base beta --head main --state open --json number --jq length)" == 0 ]]; then
+            gh pr create --base beta --head main \
+              --title "chore: merge main into beta after $TAG" \
+              --body "beta has commits that main doesn't, so it can't be fast-forwarded. Merge this with a merge commit so the next beta is numbered after $TAG."
+          else
+            echo "A main -> beta pull request is already open."
+          fi

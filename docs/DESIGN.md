@@ -11,7 +11,7 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
-  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34). Waiting for the owner's VR test;
+  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34). U5 is verified. Waiting for the owner's parity session (D35), after the world is uploaded again with the v2 script;
   2. the parity check in the app (D31, D32);
   3. `docs/parity-report.md` from the owner's VR session.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
@@ -21,7 +21,7 @@
   - the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
-- **Last updated:** 2026-12-05.
+- **Last updated:** 2026-12-06.
 
 Update this section in the PR that finishes each milestone.
 
@@ -286,10 +286,11 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **When it reads:** an UdonSharp script runs every frame in `PostLateUpdate`. VRChat runs that after it has posed the avatar, so the bones aren't a frame behind (D29). (`LateUpdate` has a reported bug with bone positions.)
 - **What it reads for the local player:**
   - `GetTrackingData` for `Origin` (the centre of the play area in the world), head, left hand and right hand. `Origin` lets the check follow thumbstick movement and turning (D29);
-  - `GetBonePosition` / `GetBoneRotation` for hips, spine, chest, head, upper arms, lower arms, hands, upper legs, lower legs and feet.
+  - `GetBonePosition` / `GetBoneRotation` for hips, spine, chest, upper chest, neck, head, shoulders, upper arms, lower arms, hands, upper legs, lower legs and feet. The shoulders, neck and upper chest were added in v2 (D35), because VRChat estimates them and the report covers every estimated joint.
 - **Logging:**
-  - It writes one compact `Debug.Log` line per frame: `[BFPARITY] v1 …`. The format is in `tools/parity-world/README.md`.
-  - Whether the lines appear without the launch option `--enable-udon-debug-logging` is [VERIFY] (U5). The first visit is made without it. If no lines appear, the owner adds it in Steam. The parity check works either way. (Build & Test always adds it.)
+  - It writes one compact `Debug.Log` line per frame: `[BFPARITY] v2 …`. The format is in `tools/parity-world/README.md`.
+  - The lines appear without any launch option (U5, verified).
+- **The parity session:** one scripted VR session, in `tools/parity-world/README.md` (D35). It covers the parity checks, the scale setups for U4, labelled technique examples (§15), shadowboxing rounds and the M3 round test. A hands-up marker separates the steps.
 - **Parity check (in the app):** it runs by itself, in the background, after a recording that contains parity lines (D31). There's no button, setting or screen for it.
   1. While recording, the log watcher copies the parity lines into the session folder (D32).
   2. Line up timing: roughly from the log's clock time, then exactly using head movement.
@@ -611,7 +612,7 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - **Recorded test files:**
   - Short real sessions recorded by the owner, stored in `tests/fixtures/`, each under 5 MB.
   - Saved expected outputs ("golden" files) catch regressions.
-  - Record clear examples of each technique: good jab, dropped guard, slip, pivot, and so on.
+  - Record clear examples of each technique: good jab, dropped guard, slip, pivot, and so on. The parity session (§7.4) records the first set, each done well and then with a common mistake.
 - **Parity:** the M2 report. Re-run it whenever calibration or scale code changes.
 - **Manual VR testing:** automated tests can't cover VR. Every PR that changes behaviour includes a step-by-step VR test checklist for the owner.
 - **CI:** build and tests on `windows-latest` (`ci.yml`).
@@ -736,7 +737,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U2 | VRChat assigns trackers to body parts by position at calibration, within its calibration range | Parity world | M2 |
 | U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 |
 | U4 | Scale formula in height mode and arm-span mode | Parity world | M2 |
-| U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Join the uploaded parity world from Steam without the flag, and look for its lines in the log (`tools/parity-world/README.md`) | M2 |
+| U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Join the uploaded parity world from Steam without the flag, and look for its lines in the log (`tools/parity-world/README.md`) | M2 — **verified**, see below |
 | U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 — **verified**, see below |
 | U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
 | U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 — **verified**, see below |
@@ -747,6 +748,12 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 — **verified**, see below |
 
 ### Results
+
+**U5 — verified in M2** (2026-12-06, the owner's PC; only the parity lines and line counts were looked at):
+
+- VRChat's launch options in Steam were empty. The owner joined the uploaded parity world in desktop mode.
+- The log got one `[BFPARITY]` line per frame: about 10,000 lines over 168 seconds at 60 frames a second, with no gaps.
+- So Udon's `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging`. Logging doesn't depend on VR mode; the VR session confirms it.
 
 **U9 — verified in M1** (the owner's last 3 VRChat logs, checked on their PC; only line shapes and counts were looked at, never names or IDs):
 
@@ -845,6 +852,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D32 | Parity sessions also save `parity-log.txt` (only the parity lines: numbers, no names) and `parity-report.md` in the session folder | Owner's choice: the check can be re-run later without VRChat's log. |
 | D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. GitHub's auto-merge does the merge, and the `beta` rule requires `test` (RELEASING.md). Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
 | D34 | The parity world is uploaded privately (not published) and joined from Steam in an Invite instance. Build & Test stays an alternative | Owner's choice: the same path as a normal VRChat session, and the first visit answers U5. |
+| D35 | The parity data is gathered in one scripted VR session (`tools/parity-world/README.md`): parity checks, four scale setups, labelled technique examples, shadowboxing rounds and the M3 round test, with a hands-up marker before each step. The parity world also logs the shoulders, neck and upper chest (format v2) | Owner's choice: gather as much as possible at once instead of repeating VR tests. VRChat estimates the shoulders, so the report needs them. |
 
 ---
 

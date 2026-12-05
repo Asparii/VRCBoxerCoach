@@ -233,7 +233,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Users must turn OSC on** in VRChat (Action Menu → Options → OSC). If no OSC data arrives, onboarding explains how.
 - **Receiving:** use OSCQuery discovery (the `VRChat.OSCQuery` package, MIT licence) so the app works alongside other OSC apps.
   - Whether VRChat sends to several OSCQuery apps at once is [VERIFY] (U6).
-  - Which OSC library to pair with it is O4.
+  - OSC messages are read with `LucHeart.CoreOSC` (D26).
 - **Read:**
   - `/avatar/change`;
   - `/avatar/eyeheight`;
@@ -544,11 +544,11 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
 - **Approved:**
   - Velopack (MIT);
   - OpenVR bindings (BSD-3);
-  - VRChat.OSCQuery (MIT);
+  - VRChat.OSCQuery (MIT), with the packages it needs: MeaMod.DNS, Newtonsoft.Json and Microsoft.Extensions.Logging.Abstractions (all MIT);
+  - LucHeart.CoreOSC (MIT) for OSC messages (D26);
   - Sentry .NET SDK (MIT);
   - xUnit.
 - **Need the owner's approval:**
-  - OSC library (O4);
   - charting library (O5);
   - anything else.
 - **Secrets:** none in the repo. CI uses only the built-in `GITHUB_TOKEN`.
@@ -696,7 +696,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | O1 | App name and GitHub `OWNER/REPO` | **Resolved:** D19. |
 | O2 | Boxing world display name for the UI | The world ID is known. |
 | O3 | CPU budget and capture-thread priority | After the M1 measurements. |
-| O4 | OSC library, or a tiny built-in parser | **Partly resolved:** the owner chose a NuGet library. Which one is still to be picked. |
+| O4 | OSC library, or a tiny built-in parser | **Resolved:** D26. |
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
 | O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
 | O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |
@@ -736,6 +736,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D23 | Dependabot: one grouped PR a month for NuGet and one for CI actions, into `beta`. Alerts on; automatic security PRs off | Fewer PRs to review. Security PRs target the default branch (`main`), which would skip beta. |
 | D24 | Code stays plain and readable; comments are short and simple | Owner's choice: the owner should be able to follow the code. |
 | D25 | A **Restart now** button installs a downloaded update straight away. Never automatic, and hidden while recording | Owner's request: no need to wait for the next start. Still never interrupts a session (R6). |
+| D26 | OSC messages are read with the `LucHeart.CoreOSC` NuGet package (MIT), not a built-in parser | Owner's choice (O4). MIT, no other dependencies, kept up to date, and already used by VRChat OSC tools. |
 
 ---
 

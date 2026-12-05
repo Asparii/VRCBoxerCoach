@@ -264,8 +264,9 @@ public partial class MainWindow : Window
         if (session.Performance is { } performance)
         {
             text += $" App CPU {performance.AppCpuPercent:0.0}%.";
-            if (performance.VRFrames is { Presented: > 0 } vr)
-                text += $" SteamVR dropped {100.0 * vr.Dropped / vr.Presented:0.0}% of VRChat's frames.";
+            // Wireless headsets smooth late frames themselves, so SteamVR's dropped count stays near 0 there.
+            if (performance.VRFrames is { Presented: > 0 } vr && length.TotalSeconds > 0)
+                text += $" VRChat averaged {vr.Presented / length.TotalSeconds:0} fps.";
         }
         return text;
     }

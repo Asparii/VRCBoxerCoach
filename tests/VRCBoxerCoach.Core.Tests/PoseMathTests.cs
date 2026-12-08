@@ -43,6 +43,28 @@ public class PoseMathTests
         AssertSameRotation(expected, rotation);
     }
 
+    [Fact]
+    public void Converting_to_Unity_mirrors_Z_and_keeps_rotations_consistent()
+    {
+        Quaternion steamVR = Quaternion.CreateFromYawPitchRoll(0.3f, 0.7f, -2.6f);
+        var vector = new Vector3(0.1f, 0.2f, -0.3f);
+
+        var (position, rotation) = PoseMath.ToUnity(vector, steamVR);
+        var (turned, _) = PoseMath.ToUnity(Vector3.Transform(vector, steamVR), Quaternion.Identity);
+
+        Assert.Equal(new Vector3(0.1f, 0.2f, 0.3f), position);
+        Assert.True(Vector3.Distance(turned, Vector3.Transform(position, rotation)) < 1e-5f);
+    }
+
+    [Fact]
+    public void The_angle_between_rotations_ignores_the_quaternion_sign()
+    {
+        Quaternion quarterTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2);
+
+        Assert.Equal(90, PoseMath.AngleDegrees(Quaternion.Identity, quarterTurn), 3);
+        Assert.Equal(0, PoseMath.AngleDegrees(quarterTurn, -quarterTurn), 3);
+    }
+
     private static Matrix4x4 Rows(
         float r11, float r12, float r13, float r21, float r22, float r23, float r31, float r32, float r33, Vector3 position) =>
         new(r11, r12, r13, position.X,

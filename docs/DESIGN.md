@@ -12,7 +12,7 @@
 
 - **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
   1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34) with the v2 script. U5 is verified. Part 1 of the parity session was recorded on 2026-12-08 without markers; it's kept, and Part 1 is being redone with the revised script (D35). Waiting for the owner's session;
-  2. the parity check in the app (D31, D32);
+  2. the parity check in the app (D31, D32): built. After each recording that has parity lines, the app saves `parity-log.txt` and `parity-report.md` in the session folder. Tested on the first Part 1 recording;
   3. `docs/parity-report.md` from the owner's VR session.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
 - **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`.
@@ -279,6 +279,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
   - Never store, display or send raw log lines.
+  - The one exception is the parity world's own lines, which parity sessions save (D32). Only lines that are exactly VRChat's time and level, the `[BFPARITY]` marker and numbers are copied, so a name can't get in.
 
 ### 7.4 Parity world (M2)
 
@@ -291,16 +292,17 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - It writes one compact `Debug.Log` line per frame: `[BFPARITY] v2 …`. The format is in `tools/parity-world/README.md`.
   - The lines appear without any launch option (U5, verified).
 - **The parity session:** one scripted VR session, in `tools/parity-world/README.md` (D35). It covers the parity checks, the scale setups for U4, labelled technique examples (§15), shadowboxing rounds and the M3 round test. A hands-up marker separates the steps, and each part is its own recording.
-- **Parity check (in the app):** it runs by itself, in the background, after a recording that contains parity lines (D31). There's no button, setting or screen for it.
-  1. While recording, the log watcher copies the parity lines into the session folder (D32).
-  2. Line up timing: roughly from the log's clock time, then exactly using head movement.
-  3. Fit position, rotation and scale between SteamVR coordinates and VRChat's world.
-- **The parity check reports:**
-  - the scale factor *s*;
-  - the offset from each controller model to VRChat's hand bone;
-  - which body part VRChat assigned each tracker to;
-  - latency;
-  - error for each estimated joint.
+- **Parity check (in the app):** it runs by itself, in the background at low priority, after a recording that contains parity lines (D31). There's no button, setting or screen for it; the Status tab's recording line says when the report is saved. The code is in `VRCBoxerCoach.Core/Parity/`.
+  1. While recording, the log watcher copies the parity lines into the session folder (D32, §7.3).
+  2. Line up the clocks. The log's clock has whole seconds only, but every line narrows down when VRChat's frame clock started; on the owner's PC that pins it to about 1 ms.
+  3. Find the latency: shift VRChat's frames in time until its head best matches the headset times the scale. Head movement gives a first answer, and positions the final one.
+  4. Find the scale. Relative to its play area (`Origin`), VRChat's head is exactly the headset's position times *s*, with no extra offset or turn (to about 1 mm in the first Part 1, 2026-12-08). The recording is split into **setups** at every avatar change and calibration (OSC events) and every change of *s*, and *s* is measured for each.
+- **The parity check reports**, for each setup:
+  - the scale factor *s*, the avatar's eye height (OSC) and the eye height VRChat uses for the player: avatar eye height ÷ *s* (U4);
+  - the offset from each controller to VRChat's hand tracking point and hand bone (U3);
+  - which bone VRChat pinned each tracker to: the one that turns with it (U2);
+  - the latency (U7), and the times of the hands-up markers;
+  - error for each estimated joint: only once the app has a body model (M4). `parity-log.txt` lets the check run again then.
 - **Output:** `parity-report.md` in the session folder (D32). `docs/parity-report.md` collects the owner's results, and its numbers drive §8.
 
 ---
@@ -360,13 +362,14 @@ One continuous recording, containing rounds.
   - `session.json`: format version, app version, start and end times, devices, calibration, scale, world ID, pinned flag, summary.
   - `poses.bin`: versioned binary frames, compressed.
   - `analysis.json`: the results. Can be regenerated when rules change.
+  - `parity-log.txt` and `parity-report.md`: only for recordings in the parity world (§7.4, D32).
 - **Readers must accept older format versions.** Recordings must survive app updates and channel switches, including downgrades.
 - **Folder name:** the local start time, e.g. `sessions\2026-12-05_20-15-00\`.
 
 **Format v1** (the code is in `VRCBoxerCoach.Core/Recording/`):
 
 - **`session.json`** (`formatVersion: 1`). It's saved when recording starts, so a crash still leaves a usable folder, and again when it stops. It holds:
-  - `appVersion`, `startedAt`, `endedAt` (`null` if the app closed without stopping);
+  - `appVersion`, `startedAt`, `endedAt` (`null` if the app closed without stopping). Pose times count from `startedAt`. Before the parity check's version, `startedAt` was taken just before session.json was first saved, so it can be early by however long that took;
   - `devices`: every device seen, with `index`, `kind`, `hand`, `model` and `trackingSystem`;
   - `worldId`: the world the session started in, or the first one joined if it started outside a world;
   - `events`: changes during the session, in time order, each with `timeMicroseconds`, `name` and `value`:
@@ -768,6 +771,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - About 317 bytes per frame after compression. Brotli saves only about 12%, because pose numbers change every frame.
 - That's about **100 MB per hour at 90 frames a second**, 140 MB at 120 and 165 MB at 144. The real sessions ran at 68–76 frames a second, so they came to 77–87 MB per hour.
 - 11 devices at 120 Hz would be about 240 MB per hour. That's close to the 260 MB estimate in §9.5, because compression saves so little.
+
+**U7 — first look in M2, not yet verified** (the first Part 1, 2026-12-08, `v1.1.1-beta.1`): VRChat's head matched the headset pose the app had recorded about 76 ms earlier. That recording's `startedAt` may be early (§9.4), which would make the number too high, so the redone session decides U7.
 
 **U1 — first look in M1, not yet verified** (`v1.1.0-beta.6`): `TrackingType` was 6 (full body). Each avatar load, including the reload after joining a world, dipped it to 2 for 0.05–0.16 s and then back to 6. Once, with no avatar load, it did the same, most likely during the owner's recalibration. M2 confirms this with a deliberate calibration test.
 

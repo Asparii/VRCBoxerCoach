@@ -95,4 +95,26 @@ public class VRChatLogReaderTests
         Assert.False(reader.ReadLine($"{Prefix}[Behaviour] OnPlayerJoined [Behaviour] OnLeftRoom"));
         Assert.Equal(Boxing, reader.WorldId);
     }
+
+    [Fact]
+    public void Only_parity_lines_are_copied_and_only_while_asked()
+    {
+        string parity = Prefix + ParityLogTests.Line(1, 10);
+        var copied = new StringWriter();
+        var reader = new VRChatLogReader();
+
+        reader.ReadText($"{parity}\r\n");
+        reader.ParityLines = copied;
+        reader.ReadText(
+            $"{Prefix}[Behaviour] Joining {Boxing}:1\r\n" +
+            $"{Prefix}[Behaviour] OnPlayerJoined Someone\r\n" +
+            $"{parity}\r\n\r\n" +
+            $"{parity[..40]}");
+        reader.ReadText($"{parity[40..]}\r\n");
+        reader.ParityLines = null;
+        reader.ReadText($"{parity}\r\n");
+
+        Assert.Equal(Boxing, reader.WorldId);
+        Assert.Equal($"{parity}{Environment.NewLine}{parity}{Environment.NewLine}", copied.ToString());
+    }
 }

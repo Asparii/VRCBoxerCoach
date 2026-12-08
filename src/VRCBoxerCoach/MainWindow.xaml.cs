@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Velopack;
+using VRCBoxerCoach.Core.Parity;
 using VRCBoxerCoach.Core.Recording;
 using VRCBoxerCoach.Core.Settings;
 using VRCBoxerCoach.Core.Tracking;
@@ -39,6 +40,7 @@ public partial class MainWindow : Window
     private bool _updateReady;
     private bool _ticking;
     private string? _recordingNote;
+    private string? _parityNote;
     private string? _worldId;
     private long _lastOscLook;
     private CancellationTokenSource? _updateDownload;
@@ -199,7 +201,7 @@ public partial class MainWindow : Window
         bool recording = _recorder.IsRecording;
         RecordingText.Text = recording
             ? $"Recording · {_recorder.Elapsed:h\\:mm\\:ss} · {FormatSize(_recorder.BytesWritten)}"
-            : _recordingNote ?? "Not recording.";
+            : $"{_recordingNote ?? "Not recording."} {_parityNote}".TrimEnd();
         RecordButton.Content = recording ? "Stop recording" : "Start recording";
         RecordButton.IsEnabled = recording || _steamVR.Devices.Any(d => d.Kind == DeviceKind.Headset);
 
@@ -224,7 +226,9 @@ public partial class MainWindow : Window
                 _updateDownload?.Cancel(); // no update downloads while recording
                 await _recorder.StartAsync(
                     system, _steamVR.Devices, _worldId, _oscState.Values, _updates.CurrentVersion ?? "development build");
+                _vrchatLog.StartCopyingParityLines(Path.Combine(_recorder.FolderPath!, ParityLog.FileName));
                 _recordingNote = null;
+                _parityNote = null;
             }
             catch (Exception ex)
             {
@@ -246,13 +250,63 @@ public partial class MainWindow : Window
         {
             reason = $"Couldn't save the recording. {ex.Message}";
         }
+        bool hasParityLines = await _vrchatLog.StopCopyingParityLinesAsync();
 
         string summary = _recorder.LastSession is { } session ? Summarise(session) : "";
         _recordingNote = reason is null ? summary : $"Recording stopped. {reason} {summary}";
+        if (hasParityLines && _recorder.LastSession is { } finished)
+        {
+            _ = CheckParityAsync(_recorder.FolderPath!, finished);
+        }
         ShowRecording();
 
         // Catch up on any update check skipped while recording.
         if (_ready) _ = CheckForUpdatesAsync();
+    }
+
+    /// <summary>
+    /// After a recording in the parity world: compares it with VRChat's own poses and saves
+    /// parity-report.md in the session folder (DESIGN.md §7.4, D31). Runs at low priority.
+    /// </summary>
+    private async Task CheckParityAsync(string folder, SessionInfo session)
+    {
+        _parityNote = "Checking parity…";
+        string note;
+        try
+        {
+            string? report = await RunAtLowPriority(() => ParityCheck.RunFolder(folder, session));
+            note = report is null ? "" : $"Parity check saved {ParityCheck.ReportFileName}.";
+        }
+        catch (Exception ex)
+        {
+            note = $"Couldn't run the parity check. {ex.Message}";
+        }
+
+        // Unless a newer recording has started since.
+        if (_recorder.FolderPath == folder)
+        {
+            _parityNote = note;
+            ShowRecording();
+        }
+    }
+
+    private static Task<T> RunAtLowPriority<T>(Func<T> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                done.SetResult(work());
+            }
+            catch (Exception ex)
+            {
+                done.SetException(ex);
+            }
+        })
+        { Name = "Parity check", IsBackground = true, Priority = ThreadPriority.BelowNormal };
+        thread.Start();
+        return done.Task;
     }
 
     private string Summarise(SessionInfo session)

@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M3 (world round-event investigation, Appendix A) — started 2026-12-08. The boxing world logs each ring's match state by itself, without any launch option. The desktop round test showed that the ring's owner (by default the first player in the instance) gets no round lines, only the end of the match. O8 (how to use the lines) is with the owner. One match as a non-owner is still to check (Part 4 of `tools/parity-world/README.md`).
+- **Current milestone:** M3 (world round-event investigation, Appendix A) — started 2026-12-08. The boxing world logs each ring's match state by itself, without any launch option. Two round tests showed that a player who doesn't own the ring gets every round event of their match to the second, while the ring's owner gets only the end of the match. The world also logs the user's punch counts by category at the end of each match. O8 (how to use the lines) is with the owner.
 - **M2 — done** (2026-12-08). The parity world is uploaded privately (D34), and the app checks parity after each recording made there (D31, D32). The owner's parity session (D35) answered U1–U4 and U7 for their setup, and the owner accepted `docs/parity-report.md`.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.2` (3 betas since Main; promote by the 9th, RELEASING.md).
 - **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`, and then updated to `v1.2.0-beta.1`, the first update installed by the 64-bit `Update.exe`.
@@ -271,7 +271,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
   - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
   - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
-- **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests; its owner sees only the corners getting ready and the end of the match. Some of what the lines mean is still [VERIFY], and whether to use them is O8.
+- **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests, to the second; its owner sees only the corners getting ready and the end of the match. Some of what the lines mean is still [VERIFY], and whether to use them is O8.
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
   - Never store, display or send raw log lines.
@@ -929,7 +929,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 **Desktop round test** (2026-12-08, 23:16–23:21). The owner boxed one match on desktop, in ring 1's blue corner, in USA mode: 2 rounds of 2 minutes with 30 s of rest. They noted the start at 23:16:23, the end of round 1 at 23:18:24 and the end of the match at 23:20:58. They were the first player in the instance, and the log shows them as the ring's owner (`owner=True`).
 
 - **Nothing is logged during the match for the ring's owner.** There's no `STATE RECEIVED` line at all, and no line from the world at the start, at the end of round 1 or at the end of the rest.
-  - In the earlier visit, all 250 `STATE RECEIVED` lines were for rings someone else owned (`owner=False`). So probably only players who don't own a ring get its state changes. [VERIFY]
+  - In the earlier visit, all 250 `STATE RECEIVED` lines were for rings someone else owned (`owner=False`). So only players who don't own a ring get its state changes, as the non-owner test below confirmed.
 - **What the owner does see:**
   - each corner getting ready: `[RingState] stage=legacy-ready-applied … side=<red|blue>`, at 23:15:56 and 23:16:12;
   - the end of the match: `[RingState] stage=end-button-visibility … result=True`, at 23:20:55, 3 s before the noted time;
@@ -938,14 +938,40 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - The match started 11–13 s after both corners were ready. In the earlier visit a ring started 3 s after, so the start can't be worked out from the ready lines.
 - **Other lines, not usable for rounds:**
   - `[RingMovement] stage=match-speed-applied`: the player's movement speed (`run=` 0.7, 0.3 or 0). It changes several times a second, and also after the match.
-  - The untagged `OwnerDamage:<n>` lines stop at the bell (the last one at 23:18:24) and stay off through the rest. But they're also off for the first and last 30 s of round 2, so they follow the boxing, not the rounds.
+  - The untagged `OwnerDamage:<n>` lines (one per hit, see the punch counts below) stop at the bell (the last one at 23:18:24) and stay off through the rest. But they're also off for the first and last 30 s of round 2, so they follow the boxing, not the rounds.
   - `t.name: RoundStart,…` comes when a player takes the gloves at a corner (23:15:57 and 23:16:12), so it marks getting ready, not the start.
 - **Flags, now that one setting is known:**
   - 1: set when the ring starts up.
   - 8: USA mode. Pressing the mode button (`[ModeChange] SEND SetUSAMode`) changed 2049 to 2057. 2 and 4 are probably the other modes.
-  - A `[RingState]` line shows the state from before that line's own change. The end line shows 2169 (running, no result) with `result=True`, and the reset line shows 2297 (with the result). So when the second corner gets ready, its line shows only the first corner's flag: **32 is red ready and 16 is blue ready**. The first look had them the other way round.
+  - A `[RingState]` line shows the state from before that line's own change. The end line shows 2169 (running, no result) with `result=True`, and the reset line shows 2297 (with the result). So when the second corner gets ready, its line shows only the first corner's flag: **32 is red ready and 16 is blue ready**. The first look had them the other way round. The non-owner test below confirms it: there each line's `redReady` and `blueReady` match its state.
   - Other players' matches in the earlier visit rested 21 s with mode bit 2 (4 matches), and 31 s with 4 (1 match) and with 8 (2 matches). The owner says USA rests are 30 s and casual ones 15 s. 8 fits USA, but no 15 s rest has been seen yet. [VERIFY]
-  - 2048 went with 2-minute rounds (this test, and other rings' first rounds of 120 s). 4096, alone or with 8192, went with 3-minute rounds (180–214 s). Some first rounds ran up to 34 s over the set time; why isn't known.
+  - 1024 went with 1-minute rounds (the non-owner test below), and 2048 with 2-minute rounds (this test, and other rings' first rounds of 120 s). 4096, alone or with 8192, went with 3-minute rounds (180–214 s). Some first rounds ran up to 34 s over the set time; why isn't known.
 - **What it means:** the world's lines show rounds and rests only to players who don't own the ring. A ring's owner sees when the corners are ready and when the match ends, and nothing in between.
   - By default VRChat gives a world's objects to the first player in an instance, as here. So a user who boxes in their own instance probably gets no round lines, and activity detection (§9.3) has to find those rounds. How to use the world's lines is O8.
-- **Still to check:** one match where the user isn't the ring's owner, to confirm they see their own rounds (Part 4 in `tools/parity-world/README.md`).
+- **Next:** one match where the user isn't the ring's owner (the non-owner test below).
+
+**Non-owner round test** (2026-12-08, 23:34–23:37; Part 4 in `tools/parity-world/README.md`). The owner's helper took over ring 1: at 23:34:15 a `[RingState] stage=ownership-transferred` line changed `ringOwner=` from the owner's ID to the helper's. The helper set up a USA-mode match of 2 rounds of 1 minute with 30 s of rest. The owner boxed in the blue corner on desktop, and noted the start at 23:34:35 and the end at 23:37:09.
+
+| Event | `STATE RECEIVED` change | Log time | Noted |
+|---|---|---|---|
+| Corners ready | +16 (blue), then +32 (red) | 23:34:24, 23:34:25 | |
+| Start | +64 | 23:34:34 | 23:34:35 |
+| Rest starts | +256 | 23:35:34 (round 1: 60 s) | |
+| Rest ends | −256 | 23:36:05 (rest: 31 s) | |
+| End of the match | +128 | 23:37:05 (round 2: 60 s) | 23:37:09 |
+
+- **A player who doesn't own the ring gets every round event of their own match, to the second.** Their `[RingState] stage=end-button-visibility` line also comes at the start (`started=True setActive=False`) and at the end (`result=True`).
+- **The ring's owner can change during a visit**, as here. Every `[RingState]` line has `ringOwner=<id>` and `local=<id>`, so the app can tell from the log whether round lines will come.
+- **Round length bits:** 1024 is 1-minute rounds, 2048 2-minute and 4096 3-minute. 8192 is still unknown.
+- A second match started at 23:38:01 with 4096 (3-minute rounds) and was reset at 23:38:50.
+
+**Punch counts** (from the same visit). The world logs the user's own punches, but only as counts at the end of each match (by result or by reset), whether or not the user owns the ring:
+
+- Each category comes as `[SpawnPositionSaver] <category>: <n>` for that match, then the lifetime total as `[INFO] [VBX_TrackerManager.AddTrackerValue] Updated trk_Punches<name> from <old> to <new>`.
+- The categories, with the tracker name in brackets:
+  - head and body: `HeadKasu` (`HeadFail`, probably a glancing hit), `HeadHit` (`HeadNormal`), `HeadCritical` (`HeadHard`), `HeadCriticalMega` (`HeadCritical`), and the same four for `Body`;
+  - `Guard` (`Guarded`): blocked; `GuardCritical` (`GuardPierced`): through the guard.
+- Example: in the desktop round test the owner landed 2 normal and 4 hard to the head and 3 normal to the body, and 36 were blocked.
+- **Per punch** there's only the untagged `OwnerDamage:<n> ::` line, each followed by a matching `OwnerDamage:switch:<n> ::`, and only in the ring owner's log. The desktop round test had 122, against the owner's 45 counted punches, so they probably cover both boxers. The number (2 to 52) is a code not understood yet.
+- `PunchSpeed=10.33333=` is the same in every line, so it's a setting, not a measurement.
+- None of these lines has a player name. Using them in the app would be a new feature, not decided.

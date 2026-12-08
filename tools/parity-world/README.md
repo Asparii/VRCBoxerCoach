@@ -158,7 +158,7 @@ Click **Stop recording**.
 
 ### Part 4: round test as a non-owner (M3, about 15 minutes)
 
-This is DESIGN.md Appendix A. The desktop round test (2026-12-08) showed that a ring's owner gets no round lines in the log. VRChat gives the rings to the first player in an instance, so this test needs another player who is in the instance before you.
+This is DESIGN.md Appendix A. Done on 2026-12-08 on desktop, with a helper as the ring's owner (Appendix A, "Non-owner round test"). The desktop round test before it showed that a ring's owner gets no round lines in the log. VRChat gives the rings to the first player in an instance, so this test needs another player who is in the instance before you.
 
 31. Join the boxing world in an instance that another player opened and is still in, such as a friend's. Ask them to set up the match and press the ring's buttons, because pressing them yourself may make the ring yours. The match: 2 rounds of 1 minute, with 30 seconds of rest. Note the mode (casual or USA).
 32. **In VR:** click **Start recording**, and do ✋ just before the match starts, so no clock times are needed. **On desktop:** write down the clock time of the start, each round's end and the end of the match.

@@ -5,6 +5,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using Velopack;
+using VRCBoxerCoach.Core.Body;
 using VRCBoxerCoach.Core.Parity;
 using VRCBoxerCoach.Core.Recording;
 using VRCBoxerCoach.Core.Sessions;
@@ -341,6 +342,7 @@ public partial class MainWindow : Window
             _recordingNote = null;
             _parityNote = null;
             ShowRounds(null);
+            ShowTrackers(null);
         }
         catch (Exception ex)
         {
@@ -378,7 +380,7 @@ public partial class MainWindow : Window
         }
         if (_recorder.LastSession is { } saved && _recorder.FolderPath is { } folder)
         {
-            _ = FindRoundsAsync(folder, saved);
+            _ = AnalyseAsync(folder, saved);
         }
         ShowRecording();
 
@@ -413,25 +415,46 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// After each recording: splits it into rounds and lists them on the Status tab with clock times,
-    /// so they can be compared with what the user remembers (DESIGN.md §9.3). Runs at low priority.
+    /// After each recording, at low priority: splits it into rounds and lists them on the Status tab with clock times,
+    /// so they can be compared with what the user remembers (DESIGN.md §9.3), and says which tracker is which
+    /// body part (§8, D40).
     /// </summary>
-    private async Task FindRoundsAsync(string folder, SessionInfo session)
+    private async Task AnalyseAsync(string folder, SessionInfo session)
     {
         ShowRounds("Finding rounds…");
-        string text;
+        string rounds;
+        string? trackers;
         try
         {
-            List<Round> rounds = await RunAtLowPriority("Rounds", () => RoundDetection.RunFolder(folder, session));
-            text = RoundDetection.Describe(rounds, session.StartedAt.ToLocalTime());
+            List<Round> found = await RunAtLowPriority("Rounds", () => RoundDetection.RunFolder(folder, session));
+            rounds = RoundDetection.Describe(found, session.StartedAt.ToLocalTime());
         }
         catch (Exception ex)
         {
-            text = $"Couldn't find the rounds. {ex.Message}";
+            rounds = $"Couldn't find the rounds. {ex.Message}";
+        }
+        try
+        {
+            List<BodySetup> setups = await RunAtLowPriority("Calibration", () => Calibration.RunFolder(folder, session));
+            trackers = Calibration.Describe(setups);
+        }
+        catch (Exception ex)
+        {
+            trackers = $"Couldn't work out which tracker is which. {ex.Message}";
         }
 
         // Unless a newer recording has started since.
-        if (_recorder.FolderPath == folder) ShowRounds(text);
+        if (_recorder.FolderPath != folder) return;
+        ShowRounds(rounds);
+        ShowTrackers(trackers);
+    }
+
+    private void ShowTrackers(string? text)
+    {
+        TrackersText.Text = text ?? "";
+        Visibility visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        TrackersLabel.Visibility = visibility;
+        TrackersText.Visibility = visibility;
     }
 
     private void ShowRounds(string? text)

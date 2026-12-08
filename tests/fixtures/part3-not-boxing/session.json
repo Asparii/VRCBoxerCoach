@@ -1,0 +1,96 @@
+{
+  "formatVersion": 1,
+  "appVersion": "1.2.0-beta.1",
+  "startedAt": "2026-12-08T21:57:56.0811344+10:00",
+  "endedAt": "2026-12-08T21:59:13.5296944+10:00",
+  "devices": [
+    {
+      "index": 0,
+      "kind": "headset",
+      "hand": "none",
+      "model": "Deckard MP",
+      "trackingSystem": "cv"
+    },
+    {
+      "index": 4,
+      "kind": "controller",
+      "hand": "left",
+      "model": "Roy_Left",
+      "trackingSystem": "cv"
+    },
+    {
+      "index": 3,
+      "kind": "controller",
+      "hand": "right",
+      "model": "Roy_Right",
+      "trackingSystem": "cv"
+    },
+    {
+      "index": 1,
+      "kind": "tracker",
+      "hand": "none",
+      "model": "VIVE Tracker 3.0 MV",
+      "trackingSystem": "lighthouse"
+    },
+    {
+      "index": 2,
+      "kind": "tracker",
+      "hand": "none",
+      "model": "VIVE Tracker 3.0 MV",
+      "trackingSystem": "lighthouse"
+    },
+    {
+      "index": 7,
+      "kind": "tracker",
+      "hand": "none",
+      "model": "VIVE Tracker 3.0 MV",
+      "trackingSystem": "lighthouse"
+    }
+  ],
+  "worldId": "wrld_00000000-0000-0000-0000-000000000000",
+  "events": [
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/change",
+      "value": "avtr_00000000-0000-0000-0000-000000000001"
+    },
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/eyeheight",
+      "value": "1.6999999"
+    },
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/parameters/TrackingType",
+      "value": "6"
+    },
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/parameters/Seated",
+      "value": "false"
+    },
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/parameters/InStation",
+      "value": "false"
+    },
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/parameters/AFK",
+      "value": "false"
+    },
+    {
+      "timeMicroseconds": 0,
+      "name": "/avatar/parameters/VRMode",
+      "value": "1"
+    }
+  ],
+  "worldPunches": [],
+  "capture": {
+    "frames": 9169,
+    "missedFrames": 0,
+    "droppedFrames": 0,
+    "allocatedBytes": 0
+  },
+  "performance": null
+}

@@ -11,7 +11,7 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
-  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34). U5 is verified. Waiting for the owner's parity session (D35), after the world is uploaded again with the v2 script;
+  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34) with the v2 script. U5 is verified. Part 1 of the parity session was recorded on 2026-12-08 without markers; it's kept, and Part 1 is being redone with the revised script (D35). Waiting for the owner's session;
   2. the parity check in the app (D31, D32);
   3. `docs/parity-report.md` from the owner's VR session.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
@@ -21,7 +21,7 @@
   - the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
-- **Last updated:** 2026-12-06.
+- **Last updated:** 2026-12-08.
 
 Update this section in the PR that finishes each milestone.
 
@@ -290,7 +290,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Logging:**
   - It writes one compact `Debug.Log` line per frame: `[BFPARITY] v2 …`. The format is in `tools/parity-world/README.md`.
   - The lines appear without any launch option (U5, verified).
-- **The parity session:** one scripted VR session, in `tools/parity-world/README.md` (D35). It covers the parity checks, the scale setups for U4, labelled technique examples (§15), shadowboxing rounds and the M3 round test. A hands-up marker separates the steps.
+- **The parity session:** one scripted VR session, in `tools/parity-world/README.md` (D35). It covers the parity checks, the scale setups for U4, labelled technique examples (§15), shadowboxing rounds and the M3 round test. A hands-up marker separates the steps, and each part is its own recording.
 - **Parity check (in the app):** it runs by itself, in the background, after a recording that contains parity lines (D31). There's no button, setting or screen for it.
   1. While recording, the log watcher copies the parity lines into the session folder (D32).
   2. Line up timing: roughly from the log's clock time, then exactly using head movement.
@@ -852,7 +852,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D32 | Parity sessions also save `parity-log.txt` (only the parity lines: numbers, no names) and `parity-report.md` in the session folder | Owner's choice: the check can be re-run later without VRChat's log. |
 | D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. GitHub's auto-merge does the merge, and the `beta` rule requires `test` (RELEASING.md). Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
 | D34 | The parity world is uploaded privately (not published) and joined from Steam in an Invite instance. Build & Test stays an alternative | Owner's choice: the same path as a normal VRChat session, and the first visit answers U5. |
-| D35 | The parity data is gathered in one scripted VR session (`tools/parity-world/README.md`): parity checks, four scale setups, labelled technique examples, shadowboxing rounds and the M3 round test, with a hands-up marker before each step. The parity world also logs the shoulders, neck and upper chest (format v2) | Owner's choice: gather as much as possible at once instead of repeating VR tests. VRChat estimates the shoulders, so the report needs them. |
+| D35 | The parity data is gathered in one scripted VR session (`tools/parity-world/README.md`): parity checks, scale setups (three fixed Player Heights, arm span and a resized avatar), labelled technique examples, shadowboxing rounds and the M3 round test. A hands-up marker comes before each step and each half of a technique drill, and each part is its own recording. The parity world also logs the shoulders, neck and upper chest (format v2) | Owner's choice: gather as much as possible at once instead of repeating VR tests. VRChat estimates the shoulders, so the report needs them. Revised after the first Part 1: fixed Player Heights give known values to fit U4, and a resized avatar matches the boxing world, where the same avatar reported a different eye height. |
 
 ---
 

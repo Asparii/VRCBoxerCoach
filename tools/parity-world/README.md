@@ -1,6 +1,6 @@
 # Parity world
 
-A tiny VRChat world for milestone M2 (DESIGN.md §7.4). While you're in it, `ParityLogger.cs` writes VRChat's view of your body to VRChat's log every frame: where your play area is, your head and hands, and 20 avatar bones. The app's parity check compares those lines with its own SteamVR recording of the same moments.
+A tiny VRChat world for milestone M2 (DESIGN.md §7.4). While you're in it, `ParityLogger.cs` writes VRChat's view of your body to VRChat's log every frame: where your play area is, your head and hands, and 20 avatar bones. After each recording, the app's parity check compares those lines with its own SteamVR recording of the same moments, and saves `parity-report.md` in the recording's folder (DESIGN.md §7.4).
 
 The world is uploaded privately and joined from Steam like any other world (DESIGN.md D34). The Unity project stays on your PC and is never committed. Only the script and these notes live in the repo.
 
@@ -55,13 +55,14 @@ One scripted VR session collects everything M2 needs. It also records labelled t
 
 **✋ The marker:** both controllers above your head, touching, held still for 3 seconds. Do it every time the list shows ✋. The analysis finds each step, and each half of a technique drill, by its marker. If you skip or repeat something, say so afterwards.
 
-**One recording per part:** click **Start recording** at the start of each part and **Stop recording** at its end. Take breaks between parts.
+**One recording per part:** click **Start recording** at the start of each part and **Stop recording** at its end. Take breaks between parts. After each **Stop recording** in the parity world, the recording line on the Status tab says **Checking parity…**, then **Parity check saved parity-report.md** a few seconds later.
 
 Don't recentre your view or play area during the session.
 
 ### Before you start
 
 1. Start SteamVR, VRCBoxerCoach, then VRChat from Steam. Join the parity world in an **Invite** instance.
+   - The app needs the beta with the parity check. If the Status tab says an update is ready, click **Restart now** first.
 2. Note your VRChat settings:
    - Player Height, and whether it measures by height or arm span;
    - everything on the Tracking & IK settings page, including **Freeze Tracking on Disconnect**.
@@ -167,7 +168,7 @@ This is DESIGN.md Appendix A, done in the same session.
 
 Do this the same day, because VRChat deletes old logs after a while.
 
-- Copy only the `[BFPARITY]` lines out of VRChat's logs.
+- The parity lines are already saved: each part's recording folder has `parity-log.txt` and `parity-report.md`.
 - Copy the boxing-world logs into the repo's git-ignored `local/` folder for M3 (Appendix A).
 - Keep the recordings. Don't delete them from the recordings folder.
 

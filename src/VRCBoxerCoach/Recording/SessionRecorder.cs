@@ -92,6 +92,9 @@ public sealed class SessionRecorder
         _error = null;
         _stopping = null;
         _stopRequested = false;
+        // Pose times count from this moment. The parity check lines VRChat's log clock up with StartedAt,
+        // so take both together; saving the file above can take a while the first time.
+        _session.StartedAt = DateTimeOffset.Now;
         _startTimestamp = Stopwatch.GetTimestamp();
 
         // Capture starts first: the writer stops once capture has stopped and the ring is empty.

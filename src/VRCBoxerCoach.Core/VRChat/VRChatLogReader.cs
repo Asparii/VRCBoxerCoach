@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text;
+using VRCBoxerCoach.Core.Parity;
 
 namespace VRCBoxerCoach.Core.VRChat;
 
@@ -23,6 +24,12 @@ public sealed class VRChatLogReader
 
     /// <summary>The world the player is in, or null if they aren't in one.</summary>
     public string? WorldId { get; private set; }
+
+    /// <summary>
+    /// While set, the parity world's lines are copied here (DESIGN.md §7.4, D32).
+    /// Only exact parity lines are copied: numbers, never names.
+    /// </summary>
+    public TextWriter? ParityLines { get; set; }
 
     /// <summary>Reads a piece of the log. It may stop partway through a line.</summary>
     public void ReadText(ReadOnlySpan<char> text)
@@ -50,6 +57,12 @@ public sealed class VRChatLogReader
     /// <summary>Reads one log line. Returns true if the world changed.</summary>
     public bool ReadLine(ReadOnlySpan<char> line)
     {
+        if (ParityLines is not null && ParityLog.IsParityLine(line))
+        {
+            ParityLines.WriteLine(line.TrimEnd());
+            return false;
+        }
+
         // Only the first "[Behaviour]" counts. A player's name later in a line can't fake an event.
         int start = line.IndexOf(Behaviour);
         if (start < 0) return false;

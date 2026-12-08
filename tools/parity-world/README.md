@@ -53,7 +53,9 @@ It starts VRChat with `--enable-udon-debug-logging`. That makes no difference to
 
 One scripted VR session collects everything M2 needs. It also records labelled technique examples for later milestones, and the M3 round test (DESIGN.md D35). It takes about an hour in VR. The parts are in priority order, so if you stop early, the most important data is already recorded.
 
-**The marker:** before each numbered step, hold both hands above your head with the controllers touching, and keep still for 3 seconds. The analysis finds each step by its marker. If you skip or repeat a step, say so afterwards.
+**✋ The marker:** both controllers above your head, touching, held still for 3 seconds. Do it every time the list shows ✋. The analysis finds each step, and each half of a technique drill, by its marker. If you skip or repeat something, say so afterwards.
+
+**One recording per part:** click **Start recording** at the start of each part and **Stop recording** at its end. Take breaks between parts.
 
 Don't recentre your view or play area during the session.
 
@@ -65,81 +67,101 @@ Don't recentre your view or play area during the session.
    - everything on the Tracking & IK settings page, including **Freeze Tracking on Disconnect**.
 
    A phone photo of the desktop window while the menu is open is fine.
-3. Click **Start recording** in VRCBoxerCoach. Keep it recording until step 30, breaks included.
 
 ### Part 1: parity checks (must-have, about 15 minutes)
 
-1. **Calibrate** at the mirror. Then T-pose for 5 seconds and hold your guard still for 10 seconds.
-2. **Timing:** 5 quick nods, 5 quick head shakes, 5 claps and 10 fast jabs.
-3. **Wrists:** turn each hand slowly through every angle for 20 seconds.
-4. **Movement range:**
+Click **Start recording**.
+
+1. ✋ **Calibrate** at the mirror. Then:
+   - stand straight and relaxed, arms by your sides, for 10 seconds;
+   - T-pose for 5 seconds;
+   - hold your guard still for 10 seconds.
+2. ✋ **Timing:** 5 quick nods, 5 quick head shakes, 5 claps and 10 fast jabs.
+3. ✋ **Wrists:** turn each hand slowly through every angle for 20 seconds.
+4. ✋ **Upper body:**
+   - 3 shrugs;
+   - roll your shoulders forward and back;
+   - reach across your body with each hand;
+   - reach up with one arm at a time;
+   - twist your upper body both ways.
+5. ✋ **Lower body:**
    - 3 squats;
    - lean forward, back and to each side;
-   - twist your upper body both ways;
-   - reach up with one arm at a time;
    - lift each knee;
    - one lunge to each side.
-5. **Moving around:** walk around your play area. Then use the thumbstick to move forward, back and sideways, and try both smooth turn and snap turn.
+6. ✋ **Moving around:** walk around your play area for 20 seconds. Then use the thumbstick to move forward, back and sideways, and try both smooth turn and snap turn.
+7. ✋ **Tracker test:** switch the hip tracker off for 5 seconds, then back on. Do the same with one foot tracker. Recalibrate if VRChat needs it.
 
-**Steps 6 to 9: scale.** Change one thing per step. After each change, recalibrate, then:
+**Steps 8 to 12: scale.** Each step changes one setting. Do ✋, change the setting, recalibrate, then do **the check**:
 
+- stand straight and relaxed, arms by your sides, for 5 seconds;
 - T-pose for 5 seconds;
-- hold your guard for 10 seconds;
-- 3 nods;
 - 5 slow, full jabs with each hand;
 - 3 steps forward and back.
 
-6. Player Height 20 cm taller than you.
-7. Player Height 20 cm shorter than you.
-8. Your real height, measured by arm span.
-9. Your usual settings, with a different avatar that's clearly taller or shorter than your usual one.
-10. Put your usual settings and avatar back, recalibrate, and hold your guard for 10 seconds.
+8. Player Height **160 cm**.
+9. Player Height **180 cm**.
+10. Player Height **200 cm**.
+11. Your usual Player Height, **measured by arm span**.
+12. Your usual settings, with your avatar made **clearly bigger** with VRChat's avatar scaling. If your menu doesn't offer avatar scaling, switch to another avatar of a clearly different height instead.
 
-Take a break.
+If the slider can't land on 160, 180 or 200 exactly, remember what it showed.
 
-### Part 2: technique examples (about 15 minutes)
+13. ✋ **Put everything back:** your usual Player Height, height mode and avatar size. Recalibrate, stand straight and relaxed for 5 seconds, then 5 quick nods.
 
-For steps 11 to 17, do 5 good ones, pause, then 5 with the mistake.
+Click **Stop recording**.
 
-11. **Jab.** The mistake: slow to bring it back.
-12. **Cross.** The mistake: your back foot doesn't turn.
-13. **Lead hook.** The mistake: pulling back before the punch.
-14. **Rear hook.** The mistake: pulling back before the punch.
-15. **Lead uppercut.** The mistake: dropping the hand first.
-16. **Rear uppercut.** The mistake: dropping the hand first.
-17. **Jab and cross to the body.** The mistake: bending at the waist instead of the knees.
-18. **Guard:**
-    - hold a good guard for 20 seconds, then a dropped guard for 20 seconds;
-    - then throw 10 punches, letting the other hand drop.
-19. **Chin and head:**
-    - 10 punches with your chin tucked;
-    - 10 with your chin up;
-    - 10 with your head leaning off centre.
-20. **Slips:** 5 to each side.
-21. **Rolls:** 5 each way.
-22. **Footwork:** 5 steps back, then steps forward, back, left and right.
-23. **Pivots:** 5 each way.
-24. **Other stance:** 30 seconds of shadowboxing in your other stance, if you're comfortable with it.
+### Part 2: technique examples (about 20 minutes)
+
+Click **Start recording**.
+
+For steps 14 to 24: ✋ then 5 good ones, then ✋ then 5 with the mistake.
+
+14. **Jab.** The mistake: slow to bring it back.
+15. **Cross.** The mistake: your back foot doesn't turn.
+16. **Lead hook.** The mistake: pulling back before the punch.
+17. **Rear hook.** The mistake: pulling back before the punch.
+18. **Lead uppercut.** The mistake: dropping the hand first.
+19. **Rear uppercut.** The mistake: dropping the hand first.
+20. **Jab and cross to the body.** The mistake: bending at the waist instead of the knees.
+21. **Slips,** 5 to each side. The mistake: dropping your hands as you slip.
+22. **Rolls,** 5 each way. The mistake: bending at the waist instead of the knees.
+23. **Footwork:** steps forward, back, left and right, then 5 quick steps back. The mistake: crossing your feet.
+24. **Pivots,** 5 each way. The mistake: turning on your heel instead of the ball of your foot.
+25. **Guard:**
+    - ✋ a good guard, still, for 20 seconds;
+    - ✋ a dropped guard for 20 seconds;
+    - ✋ 10 punches, letting the other hand drop.
+26. **Chin and head:**
+    - ✋ 10 punches with your chin tucked;
+    - ✋ 10 with your chin up;
+    - ✋ 10 with your head leaning off centre.
+27. ✋ **Other stance:** 30 seconds of shadowboxing in your other stance, if you're comfortable with it.
+
+Click **Stop recording**.
 
 ### Part 3: boxing and everyday movement (about 10 minutes)
 
-25. **Shadowboxing:** 3 rounds of 2 minutes, with 1 minute of rest after each. Walk around during the rests. One marker before the first round is enough.
-26. **Not boxing,** for 1 minute:
+Click **Start recording**.
+
+28. ✋ **Shadowboxing:** 3 rounds of 2 minutes, with 1 minute of rest after each. Walk around during the rests.
+29. ✋ **Not boxing,** for 1 minute:
     - use the menus;
     - wave;
     - talk with your hands;
     - have a drink;
     - sit down and stand up.
-27. **Tracker test:** switch the hip tracker off for 5 seconds, then back on. Do the same with one foot tracker. Recalibrate if VRChat needs it.
-28. **Finish:** stand still for 10 seconds, then 5 quick nods.
+30. ✋ **Finish:** stand still for 10 seconds, then 5 quick nods.
+
+Click **Stop recording**.
 
 ### Part 4: round test (M3, optional, about 15 minutes)
 
 This is DESIGN.md Appendix A, done in the same session.
 
-29. Go to the boxing world in a private (**Invite**) instance. Set the match to 2 rounds of 1 minute, with 30 seconds of rest. Do the marker just before you press start, so no clock times are needed. Box the rounds, and rest during the rests.
-30. Quit VRChat, then click **Stop recording**.
-31. **With the launch option** (optional): add `--enable-udon-debug-logging` to VRChat's launch options in Steam. Start VRChat, click **Start recording**, and repeat step 29. Then quit VRChat, stop recording, and remove the launch option.
+31. Go to the boxing world in a private (**Invite**) instance and click **Start recording**. Set the match to 2 rounds of 1 minute, with 30 seconds of rest. Do ✋ just before you press start, so no clock times are needed. Box the rounds, and rest during the rests.
+32. Quit VRChat, then click **Stop recording**.
+33. **With the launch option** (optional): add `--enable-udon-debug-logging` to VRChat's launch options in Steam. Start VRChat and repeat steps 31 and 32. Then remove the launch option.
 
 ### Afterwards
 

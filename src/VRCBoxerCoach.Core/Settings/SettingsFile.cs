@@ -1,4 +1,5 @@
 using System.Text.Json;
+using VRCBoxerCoach.Core.Sessions;
 using VRCBoxerCoach.Core.Updates;
 
 namespace VRCBoxerCoach.Core.Settings;
@@ -23,6 +24,7 @@ public static class SettingsFile
         if (settings is null) return null;
 
         settings.UpdateChannel = UpdateChannel.Normalize(settings.UpdateChannel);
+        if (settings.PlayerHeightCm is { } height && !AvatarScale.IsValidPlayerHeight(height)) settings.PlayerHeightCm = null;
         return settings;
     }
 

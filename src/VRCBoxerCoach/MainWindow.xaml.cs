@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
@@ -41,6 +42,7 @@ public partial class MainWindow : Window
     // Ten times a second, and only while automatic recording needs it (DESIGN.md §9.1).
     private readonly DispatcherTimer _activityTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
     private AppSettings _settings = new();
+    private readonly SemaphoreSlim _savingSettings = new(1, 1);
     private bool _ready;
     private bool _starting;
     private bool _showingSettings;
@@ -83,6 +85,7 @@ public partial class MainWindow : Window
             UpdateText.Text = "Off in development builds.";
             ShowRecordingSettings();
             RecordingSettingsNote.Text = "Not saved in development builds.";
+            PlayerHeightNote.Text = "Not saved in development builds.";
             return;
         }
 
@@ -469,6 +472,18 @@ public partial class MainWindow : Window
         int matches = session.WorldPunches.Count;
         if (matches > 0) text += $" The world's punch counts saved for {matches} {(matches == 1 ? "match" : "matches")}.";
 
+        // The avatar's scale (DESIGN.md §8). Shown so it can be checked; M5 uses it.
+        bool hasEyeHeight = session.Events.Any(e => e.Name == VRChatOscState.EyeHeight);
+        if (hasEyeHeight && _settings.PlayerHeightCm is { } playerHeight)
+        {
+            long end = (long)length.TotalMicroseconds;
+            if (AvatarScale.Describe(AvatarScale.Stretches(session.Events, playerHeight, end)) is { } scale) text += $" {scale}";
+        }
+        else if (hasEyeHeight)
+        {
+            text += " Enter your Player Height in Settings to see the avatar's scale.";
+        }
+
         if (session.Performance is { } performance)
         {
             text += $" App CPU {performance.AppCpuPercent:0.0}%.";
@@ -514,8 +529,61 @@ public partial class MainWindow : Window
         AutomaticRecordingBox.IsChecked = _settings.AutomaticRecording;
         AnyWorldBox.IsChecked = _settings.RecordInAnyWorld;
         AnyWorldBox.IsEnabled = _settings.AutomaticRecording;
+        PlayerHeightBox.Text = _settings.PlayerHeightCm is { } height ? height.ToString("0.#", CultureInfo.CurrentCulture) : "";
         _showingSettings = false;
     }
+
+    /// <summary>One save at a time, so quick changes can't write the file at once.</summary>
+    private async Task SaveSettingsAsync()
+    {
+        await _savingSettings.WaitAsync();
+        try
+        {
+            await SettingsFile.SaveAsync(AppPaths.SettingsPath, _settings);
+        }
+        finally
+        {
+            _savingSettings.Release();
+        }
+    }
+
+    private async void PlayerHeight_Changed(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        if (_showingSettings) return;
+
+        string text = PlayerHeightBox.Text.Trim();
+        double? height = null;
+        if (text.Length > 0)
+        {
+            if (!TryReadNumber(text, out double centimetres) || !AvatarScale.IsValidPlayerHeight(centimetres))
+            {
+                PlayerHeightNote.Text = $"Enter your Player Height in centimetres, from {AvatarScale.ShortestPlayerHeightCm} to {AvatarScale.TallestPlayerHeightCm}.";
+                return;
+            }
+            height = centimetres;
+        }
+
+        _settings.PlayerHeightCm = height;
+        if (!_ready)
+        {
+            PlayerHeightNote.Text = "Not saved in development builds.";
+            return;
+        }
+
+        try
+        {
+            await SaveSettingsAsync();
+            PlayerHeightNote.Text = "Saved.";
+        }
+        catch (Exception ex)
+        {
+            PlayerHeightNote.Text = $"Couldn't save the setting. {ex.Message}";
+        }
+    }
+
+    private static bool TryReadNumber(string text, out double value) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) ||
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
 
     private async void RecordingSetting_Changed(object sender, RoutedEventArgs e)
     {
@@ -529,7 +597,7 @@ public partial class MainWindow : Window
 
         try
         {
-            await SettingsFile.SaveAsync(AppPaths.SettingsPath, _settings);
+            await SaveSettingsAsync();
             RecordingSettingsNote.Text = "Saved.";
         }
         catch (Exception ex)
@@ -558,7 +626,7 @@ public partial class MainWindow : Window
 
         try
         {
-            await SettingsFile.SaveAsync(AppPaths.SettingsPath, _settings);
+            await SaveSettingsAsync();
             ChannelNote.Text = "Saved.";
         }
         catch (Exception ex)

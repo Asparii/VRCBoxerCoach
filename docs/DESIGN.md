@@ -10,11 +10,9 @@
 
 ## Status
 
-- **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
-  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34) with the v2 script. U5 is verified. The owner recorded Parts 1–3 of the parity session on 2026-12-08 (D35); Part 4, the M3 round test, isn't in yet;
-  2. the parity check in the app (D31, D32): built. After each recording that has parity lines, the app saves `parity-log.txt` and `parity-report.md` in the session folder. It worked on its own in Part 3 (`v1.2.0-beta.1`). After the session it leaves out the seconds around calibrations, and a one-second scale blip no longer splits a setup;
-  3. `docs/parity-report.md`: written from the owner's session. U1, U4 (Player Height mode) and U7 are verified, U2 for the owner's trackers, and U3 is measured. Waiting for the owner to accept it, which finishes M2.
-- **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.1` (2 betas since Main; promote by the 9th, RELEASING.md).
+- **Current milestone:** M3 (world round-event investigation, Appendix A) — started 2026-12-08. First look: the boxing world logs each ring's match state by itself, without any launch option. Next, one recorded match with known settings (Part 4 of the parity session) to confirm what the lines mean; then O8 goes to the owner.
+- **M2 — done** (2026-12-08). The parity world is uploaded privately (D34), and the app checks parity after each recording made there (D31, D32). The owner's parity session (D35) answered U1–U4 and U7 for their setup, and the owner accepted `docs/parity-report.md`.
+- **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.2` (3 betas since Main; promote by the 9th, RELEASING.md).
 - **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`, and then updated to `v1.2.0-beta.1`, the first update installed by the 64-bit `Update.exe`.
 - **Still to check:** the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
@@ -273,7 +271,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
   - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
   - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
-- **Round events:** unknown until the M3 investigation (Appendix A).
+- **Round events:** the boxing world logs each ring's match state by itself (M3 first look, Appendix A). What the lines mean is still [VERIFY], and whether to use them is O8.
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
   - Never store, display or send raw log lines.
@@ -911,3 +909,19 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - **Lines found without the flag:** use them (O8).
 - **Only with the flag:** ask the owner whether to tell users to add it.
 - **None:** activity detection only. Optionally, the owner can ask the creator for one log line per round event. That's an optional extra (§2).
+
+**First look** (2026-12-08; the owner's five boxing-world visits on 7 and 8 December, the first ones before the launch option was ever used; only tags, field names, numbers and counts were looked at):
+
+- The world's own scripts log tagged `key=value` lines, in every visit. The ones about matches:
+  - `[ModeChange] STATE RECEIVED object=ResetBtn ring=<n> owner=<bool> state=<n>`: a ring's state, each time it changes;
+  - `[RingState] stage=<name> … ring=<n> … started=<bool> … result=<bool> … redPlayer=<n> bluePlayer=<n> local=<n> …`: the same state at each step, with the players' numeric IDs in that instance. `local` is the user's own, so it shows which ring and corner they're in;
+  - `[NpcMatch] … ring=<n> … phase=<n> result=<n>`: matches against the computer;
+  - `[RingDown]`: knockdowns and the count;
+  - an untagged `t.name: RoundStart,…` line, about 3 s before a match starts.
+- `state` looks like a set of flags. This is a guess from timings, not yet checked against known settings:
+  - 16: red ready; 32: blue ready; 64: the match is running; 128: it has a result;
+  - 256: on for about 20–30 s between stretches of 2–3 minutes, so probably the rest between rounds;
+  - the bits above 2048 change between matches, so probably the match settings.
+- There are 4 rings, and other players' matches are logged too, so only the ring with the user's `local` ID counts.
+- Some of the world's other lines include player names (one about match wins and losses). The app must take only these tags' numeric fields, checked as strictly as the parity lines (D32).
+- **Still needed:** one recorded match with known settings: 2 rounds of 1 minute with 30 seconds of rest, with ✋ before pressing start (Part 4 in `tools/parity-world/README.md`). The run with the launch option isn't needed, because the lines appear without it.

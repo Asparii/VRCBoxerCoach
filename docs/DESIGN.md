@@ -10,14 +10,15 @@
 
 ## Status
 
-- **Current milestone:** M3 (world round-event investigation, Appendix A) — started 2026-12-08. First look: the boxing world logs each ring's match state by itself, without any launch option. Next, one recorded match with known settings (Part 4 of the parity session) to confirm what the lines mean; then O8 goes to the owner.
+- **Current milestone:** M4 (body model, calibration, sessions and rounds), not started yet.
+- **M3 — done** (2026-12-09). The boxing world logs each ring's match state by itself, without any launch option. Two round tests showed that a player who doesn't own the ring gets every round event of their match to the second, while the ring's owner gets only the end of the match. The app uses these lines when the log has them (D37). The world also logs the user's punch counts by category at the end of each match, and the app will show them (D38).
 - **M2 — done** (2026-12-08). The parity world is uploaded privately (D34), and the app checks parity after each recording made there (D31, D32). The owner's parity session (D35) answered U1–U4 and U7 for their setup, and the owner accepted `docs/parity-report.md`.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.2` (3 betas since Main; promote by the 9th, RELEASING.md).
 - **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`, and then updated to `v1.2.0-beta.1`, the first update installed by the 64-bit `Update.exe`.
 - **Still to check:** the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
-- **Last updated:** 2026-12-08.
+- **Last updated:** 2026-12-09.
 
 Update this section in the PR that finishes each milestone.
 
@@ -79,13 +80,14 @@ The app uses **the same pose data VRChat receives**, so its feedback never contr
 1. Self-updating install with a Main/Beta channel choice (§12).
 2. Capture of SteamVR poses (headset, controllers, trackers) plus VRChat state (§7).
 3. Automatic session recording in the boxing world, with manual override (§9).
-4. Rounds from activity detection, plus world round events if the investigation finds them (§9.3, Appendix A).
+4. Rounds from activity detection, plus the boxing world's round events when the log has them (§9.3, D37).
 5. After-session analysis of these metric groups: punches, guard and head, movements, lower body, elbows (§10).
 6. Coaching rules with defaults based on real boxing technique. Users can change the thresholds (§10.3).
 7. Desktop review UI: stats and a timeline of flagged moments (§11).
 8. Local storage with a size cap, pinning, and oldest-first clean-up (§9.5).
 9. Opt-in debug data sent to the owner's GlitchTip server (§13).
 10. Parity test world and parity report, built **before** metrics (M2).
+11. The boxing world's own punch counts for each match, shown next to the app's feedback (§7.3, D38). How they're shown is O12.
 
 ### Later [LATER] — don't build in v1
 
@@ -271,9 +273,10 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
   - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
   - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
-- **Round events:** the boxing world logs each ring's match state by itself (M3 first look, Appendix A). What the lines mean is still [VERIFY], and whether to use them is O8.
+- **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests, to the second; its owner sees only the corners getting ready and the end of the match. The app uses them when they're there (D37, §9.3). Some of what the lines mean is still [VERIFY].
+- **Punch counts:** at the end of each match (by result or by reset), the boxing world logs how many of the user's own punches landed in each category (Appendix A). The app reads only `[SpawnPositionSaver] <category>: <n>` lines whose category is one of the 10 known names, and keeps only the number (D38).
 - **Privacy:** the log contains other players' names.
-  - Pull out only the specific facts needed (world ID, round event).
+  - Pull out only the specific facts needed (world ID, round events, punch counts).
   - Never store, display or send raw log lines.
   - The one exception is the parity world's own lines, which parity sessions save (D32). Only lines that are exactly VRChat's time and level, the `[BFPARITY]` marker and numbers are copied, so a name can't get in.
 
@@ -349,7 +352,9 @@ One continuous recording, containing rounds.
 ### 9.3 Rounds [DECIDED: activity detection + world rounds]
 
 1. **Activity-based:** always available. The session splits into work and rest periods.
-2. **World round events:** if the investigation (M3, Appendix A) finds round start/stop lines in the VRChat log, those take priority.
+2. **World round events** (D37): when the VRChat log has them, they take priority.
+   - A user who doesn't own their ring gets each match's start, each rest's start and end, and the end of the match (Appendix A). The ring is the one whose lines carry the user's `local` ID.
+   - A ring's owner (`ringOwner` equals `local`) gets only the end of the match, so their rounds come from activity detection. Ownership can change during a visit.
    - World edits are optional, and only for an extra benefit. The design must work without them.
 
 ### 9.4 Recording format
@@ -484,7 +489,7 @@ Shoulder roll and spine lean are estimated by VRChat's body-fitting unless a che
 |---|---|
 | Status (home) | Shows the state of SteamVR, VRChat, OSC and the current world, plus recording state and Start/Stop buttons. A clear message when something's missing (e.g. "Turn on OSC in VRChat"). |
 | Sessions | List with date, duration, rounds, size and a pin toggle. |
-| Session review | Summary, rounds, charts, a timeline of flagged moments, a per-punch table, and the top 3 focus areas. |
+| Session review | Summary, rounds, charts, a timeline of flagged moments, a per-punch table, the boxing world's punch counts for each match (D38), and the top 3 focus areas. |
 | Settings | Update channel; units (metric by default, imperial option); VRChat Player Height; stance; boxing worlds list; auto-record on/off; storage cap; debug-data opt-in; rule thresholds (advanced). |
 | First run | Welcome, how to turn on OSC, debug-data consent (§13), channel choice. |
 
@@ -684,13 +689,15 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 
 - Follow Appendix A.
 - **Resolves:** O8.
+- **Done** on 2026-12-09. Two round tests (Appendix A), and the owner chose to use the world's round events when the log has them (D37).
 
 ### M4 — Body model, calibration, sessions and rounds
 
 - **Work:**
   - calibration and scale from §8 using the M2 results;
   - automatic recording (§9.1);
-  - round detection (§9.3).
+  - round detection (§9.3), using the world's round events when the log has them (D37);
+  - saving the world's punch counts for each match with the session (D38). This adds to the recording format (§9.4), so the layout goes to the owner first.
 - **Done when:** recordings start and stop correctly in the boxing world, and the round boundaries match what the owner remembers.
 
 ### M5 — Metrics, rules and review UI
@@ -698,7 +705,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - **Work:**
   - the metrics in §10.2;
   - `default-rules.json` with technique basis;
-  - the Sessions and Session review screens.
+  - the Sessions and Session review screens, including the world's punch counts (D38, O12).
 - **Owner:** reviews the rule set (O10).
 - **Done when:** a session review shows correct, understandable feedback for recorded examples of each technique.
 
@@ -812,10 +819,11 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
 | O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
 | O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |
-| O8 | Use of world round events | After M3. |
+| O8 | Use of world round events | **Resolved:** D37. |
 | O9 | GlitchTip DSN / URL | From the owner's server setup. |
 | O10 | Sign-off on the default rule set | Owner reviews before testers get M5. |
 | O11 | Support for Quest body tracking | Not selected for v1. |
+| O12 | How the world's punch counts are shown (D38) | E.g. per match, a session total, or both; and whether to include the world's lifetime totals, which the log also has. Decide before M5's review screen. |
 
 ---
 
@@ -859,6 +867,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D34 | The parity world is uploaded privately (not published) and joined from Steam in an Invite instance. Build & Test stays an alternative | Owner's choice: the same path as a normal VRChat session, and the first visit answers U5. |
 | D35 | The parity data is gathered in one scripted VR session (`tools/parity-world/README.md`): parity checks, scale setups (three fixed Player Heights, arm span and a resized avatar), labelled technique examples, shadowboxing rounds and the M3 round test. A hands-up marker comes before each step and each half of a technique drill, and each part is its own recording. The parity world also logs the shoulders, neck and upper chest (format v2) | Owner's choice: gather as much as possible at once instead of repeating VR tests. VRChat estimates the shoulders, so the report needs them. Revised after the first Part 1: fixed Player Heights give known values to fit U4, and a resized avatar matches the boxing world, where the same avatar reported a different eye height. |
 | D36 | Only VRChat's Player Height mode is supported. Arm-span mode isn't modelled, and Settings asks only for the Player Height | Owner's choice: the boxing world only allows Player Height mode, and arm-span mode lifts the play area by an amount that isn't understood yet (U4). |
+| D37 | World round events are used when the log has them: a user who doesn't own their ring gets rounds and rests from the world's state lines. For the ring's owner, rounds come from activity detection, and the log gives only the end of the match | Owner's choice (O8), after two round tests: the lines are exact to the second, but the world logs them only for players who don't own the ring (Appendix A). |
+| D38 | The app shows the boxing world's own punch counts for each match: head and body hits by strength (glancing, normal, hard, critical), blocked punches and punches through the guard. Only those numbers are read from the log | Owner's request: the world already judges each punch, and its counts sit well next to the app's form feedback. The lines have no player names. |
 
 ---
 
@@ -906,7 +916,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 
 **Outcomes:**
 
-- **Lines found without the flag:** use them (O8).
+- **Lines found without the flag:** use them (O8). This was the outcome (D37).
 - **Only with the flag:** ask the owner whether to tell users to add it.
 - **None:** activity detection only. Optionally, the owner can ask the creator for one log line per round event. That's an optional extra (§2).
 
@@ -917,11 +927,61 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - `[RingState] stage=<name> … ring=<n> … started=<bool> … result=<bool> … redPlayer=<n> bluePlayer=<n> local=<n> …`: the same state at each step, with the players' numeric IDs in that instance. `local` is the user's own, so it shows which ring and corner they're in;
   - `[NpcMatch] … ring=<n> … phase=<n> result=<n>`: matches against the computer;
   - `[RingDown]`: knockdowns and the count;
-  - an untagged `t.name: RoundStart,…` line, about 3 s before a match starts.
+  - an untagged `t.name: RoundStart,…` line, about 3 s before a match starts. (The round test below shows it comes when a player takes the gloves at a corner, not at the start.)
 - `state` looks like a set of flags. This is a guess from timings, not yet checked against known settings:
-  - 16: red ready; 32: blue ready; 64: the match is running; 128: it has a result;
+  - 16 and 32: the corners are ready (which is which: see the round test below); 64: the match is running; 128: it has a result;
   - 256: on for about 20–30 s between stretches of 2–3 minutes, so probably the rest between rounds;
   - the bits above 2048 change between matches, so probably the match settings.
 - There are 4 rings, and other players' matches are logged too, so only the ring with the user's `local` ID counts.
 - Some of the world's other lines include player names (one about match wins and losses). The app must take only these tags' numeric fields, checked as strictly as the parity lines (D32).
-- **Still needed:** one recorded match with known settings: 2 rounds of 1 minute with 30 seconds of rest, with ✋ before pressing start (Part 4 in `tools/parity-world/README.md`). The run with the launch option isn't needed, because the lines appear without it.
+- **Still needed:** one match with known settings. The run with the launch option isn't needed, because the lines appear without it. (Done as the desktop round test below.)
+
+**Desktop round test** (2026-12-08, 23:16–23:21). The owner boxed one match on desktop, in ring 1's blue corner, in USA mode: 2 rounds of 2 minutes with 30 s of rest. They noted the start at 23:16:23, the end of round 1 at 23:18:24 and the end of the match at 23:20:58. They were the first player in the instance, and the log shows them as the ring's owner (`owner=True`).
+
+- **Nothing is logged during the match for the ring's owner.** There's no `STATE RECEIVED` line at all, and no line from the world at the start, at the end of round 1 or at the end of the rest.
+  - In the earlier visit, all 250 `STATE RECEIVED` lines were for rings someone else owned (`owner=False`). So only players who don't own a ring get its state changes, as the non-owner test below confirmed.
+- **What the owner does see:**
+  - each corner getting ready: `[RingState] stage=legacy-ready-applied … side=<red|blue>`, at 23:15:56 and 23:16:12;
+  - the end of the match: `[RingState] stage=end-button-visibility … result=True`, at 23:20:55, 3 s before the noted time;
+  - the reset, at 23:21:20.
+- **Timing:** counting back from 23:20:55 with 2-minute rounds and a 30 s rest puts the start at 23:16:25 and round 1's end at 23:18:25, within 2 s of the notes.
+  - The match started 11–13 s after both corners were ready. In the earlier visit a ring started 3 s after, so the start can't be worked out from the ready lines.
+- **Other lines, not usable for rounds:**
+  - `[RingMovement] stage=match-speed-applied`: the player's movement speed (`run=` 0.7, 0.3 or 0). It changes several times a second, and also after the match.
+  - The untagged `OwnerDamage:<n>` lines (one per hit, see the punch counts below) stop at the bell (the last one at 23:18:24) and stay off through the rest. But they're also off for the first and last 30 s of round 2, so they follow the boxing, not the rounds.
+  - `t.name: RoundStart,…` comes when a player takes the gloves at a corner (23:15:57 and 23:16:12), so it marks getting ready, not the start.
+- **Flags, now that one setting is known:**
+  - 1: set when the ring starts up.
+  - 8: USA mode. Pressing the mode button (`[ModeChange] SEND SetUSAMode`) changed 2049 to 2057. 2 and 4 are probably the other modes.
+  - A `[RingState]` line shows the state from before that line's own change. The end line shows 2169 (running, no result) with `result=True`, and the reset line shows 2297 (with the result). So when the second corner gets ready, its line shows only the first corner's flag: **32 is red ready and 16 is blue ready**. The first look had them the other way round. The non-owner test below confirms it: there each line's `redReady` and `blueReady` match its state.
+  - Other players' matches in the earlier visit rested 21 s with mode bit 2 (4 matches), and 31 s with 4 (1 match) and with 8 (2 matches). The owner says USA rests are 30 s and casual ones 15 s. 8 fits USA, but no 15 s rest has been seen yet. [VERIFY]
+  - 1024 went with 1-minute rounds (the non-owner test below), and 2048 with 2-minute rounds (this test, and other rings' first rounds of 120 s). 4096, alone or with 8192, went with 3-minute rounds (180–214 s). Some first rounds ran up to 34 s over the set time; why isn't known.
+- **What it means:** the world's lines show rounds and rests only to players who don't own the ring. A ring's owner sees when the corners are ready and when the match ends, and nothing in between.
+  - By default VRChat gives a world's objects to the first player in an instance, as here. So a user who boxes in their own instance probably gets no round lines, and activity detection (§9.3) has to find those rounds. The app uses the lines when they're there (D37).
+- **Next:** one match where the user isn't the ring's owner (the non-owner test below).
+
+**Non-owner round test** (2026-12-08, 23:34–23:37; Part 4 in `tools/parity-world/README.md`). The owner's helper took over ring 1: at 23:34:15 a `[RingState] stage=ownership-transferred` line changed `ringOwner=` from the owner's ID to the helper's. The helper set up a USA-mode match of 2 rounds of 1 minute with 30 s of rest. The owner boxed in the blue corner on desktop, and noted the start at 23:34:35 and the end at 23:37:09.
+
+| Event | `STATE RECEIVED` change | Log time | Noted |
+|---|---|---|---|
+| Corners ready | +16 (blue), then +32 (red) | 23:34:24, 23:34:25 | |
+| Start | +64 | 23:34:34 | 23:34:35 |
+| Rest starts | +256 | 23:35:34 (round 1: 60 s) | |
+| Rest ends | −256 | 23:36:05 (rest: 31 s) | |
+| End of the match | +128 | 23:37:05 (round 2: 60 s) | 23:37:09 |
+
+- **A player who doesn't own the ring gets every round event of their own match, to the second.** Their `[RingState] stage=end-button-visibility` line also comes at the start (`started=True setActive=False`) and at the end (`result=True`).
+- **The ring's owner can change during a visit**, as here. Every `[RingState]` line has `ringOwner=<id>` and `local=<id>`, so the app can tell from the log whether round lines will come.
+- **Round length bits:** 1024 is 1-minute rounds, 2048 2-minute and 4096 3-minute. 8192 is still unknown.
+- A second match started at 23:38:01 with 4096 (3-minute rounds) and was reset at 23:38:50.
+
+**Punch counts** (from the same visit). The world logs the user's own punches, but only as counts at the end of each match (by result or by reset), whether or not the user owns the ring:
+
+- Each category comes as `[SpawnPositionSaver] <category>: <n>` for that match, then the lifetime total as `[INFO] [VBX_TrackerManager.AddTrackerValue] Updated trk_Punches<name> from <old> to <new>`.
+- The categories, with the tracker name in brackets:
+  - head and body: `HeadKasu` (`HeadFail`, probably a glancing hit), `HeadHit` (`HeadNormal`), `HeadCritical` (`HeadHard`), `HeadCriticalMega` (`HeadCritical`), and the same four for `Body`;
+  - `Guard` (`Guarded`): blocked; `GuardCritical` (`GuardPierced`): through the guard.
+- Example: in the desktop round test the owner landed 2 normal and 4 hard to the head and 3 normal to the body, and 36 were blocked.
+- **Per punch** there's only the untagged `OwnerDamage:<n> ::` line, each followed by a matching `OwnerDamage:switch:<n> ::`, and only in the ring owner's log. The desktop round test had 122, against the owner's 45 counted punches, so they probably cover both boxers. The number (2 to 52) is a code not understood yet.
+- `PunchSpeed=10.33333=` is the same in every line, so it's a setting, not a measurement.
+- None of these lines has a player name. The app will show the counts for each match (D38); how is O12.

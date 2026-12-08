@@ -34,6 +34,7 @@ Installed apps pick up updates on their own. No secrets or paid services are inv
    - "Allow merge commits": **on** (promoting `beta` → `main` must be a merge commit).
    - "Allow squash merging": on (optional, for feature PRs).
    - "Automatically delete head branches": **off**, otherwise merging the promotion PR deletes `beta`.
+   - "Allow auto-merge": **on**. PRs into `beta` then merge themselves once the `test` check passes (DESIGN.md D33).
 3. **Settings → Actions → General:**
    - Workflow permissions: **Read repository contents**.
    - Tick **"Allow GitHub Actions to create and approve pull requests"**. This is used for the `main` → `beta` PR after a hotfix.
@@ -45,8 +46,9 @@ Installed apps pick up updates on their own. No secrets or paid services are inv
      - require status check `test`. It appears in the picker after CI has run once.
    - **`beta`:**
      - restrict deletions;
-     - block force pushes.
-     - Don't require PRs here: CI fast-forwards `beta` after each stable release.
+     - block force pushes;
+     - require status check `test`, so auto-merge waits for the tests.
+     - Don't require PRs here: CI fast-forwards `beta` after each stable release. That push still passes the `test` rule, because the commit already passed `test` on `main`.
 5. **Your GitHub account:** turn on two-factor authentication. The app is unsigned, so your account is what protects users from a malicious update.
 
 ## Commit messages decide the version
@@ -65,9 +67,10 @@ If nothing release-worthy has been merged, nothing is published.
 ## Day to day
 
 1. Work on a branch off `beta` and open a PR into `beta`.
-2. Merge it. A beta release ships to Beta users.
-3. When beta is good, open a PR **`beta` → `main`** and merge it with **Create a merge commit** (not squash). A stable release ships to everyone.
-   - Promote before 10 betas pile up after the last stable. The app reads only the 10 newest releases, so after that Beta users can't **Switch now** to Main until a new stable ships.
+2. Turn on auto-merge with a merge commit (`gh pr merge <n> --auto --merge`). GitHub merges it once the `test` check passes (DESIGN.md D33), and a beta release ships to Beta users.
+3. When beta is good, open a PR **`beta` → `main`** and merge it with **Create a merge commit** (not squash). A stable release ships to everyone. Merging into `main` always needs the owner's go-ahead.
+   - Promote by the 9th beta after the last stable. The app reads only the 10 newest releases, so from the 10th beta on, Beta users can't **Switch now** to Main until a new stable ships.
+   - CI fetches the previous stable release by its tag to build the delta update, so the number of betas doesn't affect Main's update size.
 4. CI then moves `beta` up to the new stable tag, so the next beta is numbered after it. Without this step, the next beta would be numbered lower than the stable and beta users would never receive it.
 
 ## Hotfix on stable

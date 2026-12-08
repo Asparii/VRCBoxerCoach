@@ -40,4 +40,15 @@ public static class PoseMath
 
         return (position, Quaternion.Normalize(rotation));
     }
+
+    /// <summary>
+    /// Converts a SteamVR pose to Unity's coordinates, which VRChat uses (DESIGN.md §7.1).
+    /// SteamVR is right-handed with −Z forward; Unity is left-handed with +Z forward.
+    /// </summary>
+    public static (Vector3 Position, Quaternion Rotation) ToUnity(Vector3 position, Quaternion rotation) =>
+        (new Vector3(position.X, position.Y, -position.Z), new Quaternion(-rotation.X, -rotation.Y, rotation.Z, rotation.W));
+
+    /// <summary>The angle between two rotations, in degrees (0–180).</summary>
+    public static double AngleDegrees(Quaternion a, Quaternion b) =>
+        2 * Math.Acos(Math.Min(1, Math.Abs(Quaternion.Dot(Quaternion.Normalize(a), Quaternion.Normalize(b))))) * 180 / Math.PI;
 }

@@ -103,6 +103,7 @@ jobs:
       CHANNEL: ${{ needs.release.outputs.channel }}
       REPO_URL: ${{ github.server_url }}/${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
+      RUNTIME: win-x64 # also tells vpk to bundle its 64-bit Update.exe and stub
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,7 +128,7 @@ jobs:
       - name: Build
         run: >-
           dotnet publish "$APP_PROJECT"
-          --configuration Release --runtime win-x64 --self-contained
+          --configuration Release --runtime "$RUNTIME" --self-contained
           -p:Version="$VERSION" --output publish
 
       # vpk must match the Velopack library version, so read it from the project file.
@@ -142,18 +143,26 @@ jobs:
 
       - name: Package
         run: |
-          pre=()
-          if [[ "$CHANNEL" == beta ]]; then pre=(--pre); fi
-
-          # The previous release on this channel lets vpk build a small delta update.
-          if ! vpk download github --repoUrl "$REPO_URL" --channel "$CHANNEL" "${pre[@]}" --token "$GH_TOKEN"; then
+          # The previous release's package in Releases/ lets vpk build a small delta update.
+          # vpk's GitHub download only sees the 10 newest releases, which can all be betas,
+          # so for stable the previous stable release is fetched by its tag instead.
+          if [[ "$CHANNEL" == beta ]]; then
+            vpk download github --repoUrl "$REPO_URL" --channel beta --pre --token "$GH_TOKEN" || true
+          else
+            previous=$(gh release list --exclude-pre-releases --exclude-drafts --json tagName --jq '.[].tagName' \
+              | grep -vx "$TAG" | head -n 1 || true)
+            if [[ -n "$previous" ]]; then
+              gh release download "$previous" --pattern "*-stable-full.nupkg" --dir Releases || true
+            fi
+          fi
+          if ! compgen -G "Releases/*.nupkg" > /dev/null; then
             echo "::warning::No previous $CHANNEL release to diff against; publishing a full package only."
           fi
 
           gh release view "$TAG" --json body --jq .body > release-notes.md
 
           vpk pack --packId "$PACK_ID" --packVersion "$VERSION" --packDir publish \
-            --mainExe "$MAIN_EXE" --channel "$CHANNEL" --releaseNotes release-notes.md
+            --mainExe "$MAIN_EXE" --channel "$CHANNEL" --runtime "$RUNTIME" --releaseNotes release-notes.md
 
       - name: Attach to the GitHub release
         run: |

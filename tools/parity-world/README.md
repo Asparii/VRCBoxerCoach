@@ -162,7 +162,7 @@ This is DESIGN.md Appendix A, done in the same session.
 
 31. Go to the boxing world in a private (**Invite**) instance and click **Start recording**. Set the match to 2 rounds of 1 minute, with 30 seconds of rest. Do ✋ just before you press start, so no clock times are needed. Box the rounds, and rest during the rests.
 32. Quit VRChat, then click **Stop recording**.
-33. **With the launch option** (optional): add `--enable-udon-debug-logging` to VRChat's launch options in Steam. Start VRChat and repeat steps 31 and 32. Then remove the launch option.
+33. **With the launch option:** not needed any more. The boxing world's match lines appear without it (DESIGN.md Appendix A).
 
 ### Afterwards
 

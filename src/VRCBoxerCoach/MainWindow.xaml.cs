@@ -337,6 +337,7 @@ public partial class MainWindow : Window
             _autoRecording.Started(automatic, _worldId, Seconds(Stopwatch.GetTimestamp()));
             _recordingNote = null;
             _parityNote = null;
+            ShowRounds(null);
         }
         catch (Exception ex)
         {
@@ -372,6 +373,10 @@ public partial class MainWindow : Window
         {
             _ = CheckParityAsync(_recorder.FolderPath!, finished);
         }
+        if (_recorder.LastSession is { } saved && _recorder.FolderPath is { } folder)
+        {
+            _ = FindRoundsAsync(folder, saved);
+        }
         ShowRecording();
 
         // Catch up on any update check skipped while recording.
@@ -388,7 +393,7 @@ public partial class MainWindow : Window
         string note;
         try
         {
-            string? report = await RunAtLowPriority(() => ParityCheck.RunFolder(folder, session));
+            string? report = await RunAtLowPriority("Parity check", () => ParityCheck.RunFolder(folder, session));
             note = report is null ? "" : $"Parity check saved {ParityCheck.ReportFileName}.";
         }
         catch (Exception ex)
@@ -404,7 +409,37 @@ public partial class MainWindow : Window
         }
     }
 
-    private static Task<T> RunAtLowPriority<T>(Func<T> work)
+    /// <summary>
+    /// After each recording: splits it into rounds and lists them on the Status tab with clock times,
+    /// so they can be compared with what the user remembers (DESIGN.md §9.3). Runs at low priority.
+    /// </summary>
+    private async Task FindRoundsAsync(string folder, SessionInfo session)
+    {
+        ShowRounds("Finding rounds…");
+        string text;
+        try
+        {
+            List<Round> rounds = await RunAtLowPriority("Rounds", () => RoundDetection.RunFolder(folder, session));
+            text = RoundDetection.Describe(rounds, session.StartedAt.ToLocalTime());
+        }
+        catch (Exception ex)
+        {
+            text = $"Couldn't find the rounds. {ex.Message}";
+        }
+
+        // Unless a newer recording has started since.
+        if (_recorder.FolderPath == folder) ShowRounds(text);
+    }
+
+    private void ShowRounds(string? text)
+    {
+        RoundsText.Text = text ?? "";
+        Visibility visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        RoundsLabel.Visibility = visibility;
+        RoundsText.Visibility = visibility;
+    }
+
+    private static Task<T> RunAtLowPriority<T>(string name, Func<T> work)
     {
         var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -418,7 +453,7 @@ public partial class MainWindow : Window
                 done.SetException(ex);
             }
         })
-        { Name = "Parity check", IsBackground = true, Priority = ThreadPriority.BelowNormal };
+        { Name = name, IsBackground = true, Priority = ThreadPriority.BelowNormal };
         thread.Start();
         return done.Task;
     }

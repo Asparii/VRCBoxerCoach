@@ -367,10 +367,22 @@ One continuous recording, containing rounds.
 ### 9.3 Rounds [DECIDED: activity detection + world rounds]
 
 1. **Activity-based:** always available. The session splits into work and rest periods, using the same activity rule as §9.1 (D39).
+   - The hand speed is read from the recording 10 times a second, as the live check reads it.
+   - A round runs from the first to the last fast move of a stretch where the rule holds (10 fast moves within 20 s). Pauses shorter than about 10 s stay inside the round.
+   - A stretch shorter than 10 s isn't listed as a round.
 2. **World round events** (D37): when the VRChat log has them, they take priority.
    - A user who doesn't own their ring gets each match's start, each rest's start and end, and the end of the match (Appendix A). The ring is the one whose lines carry the user's `local` ID.
+   - A round runs while the ring's state has the running flag (64) without the rest (256) or result (128) flags. It ends at a rest, a result, the match's end, or when the user leaves their corner or takes another.
+   - A world match covers from its first round's start to its last round's end. Movement in that time, rests included, doesn't make rounds of its own. Pieces under 10 s left over next to it are dropped.
    - A ring's owner (`ringOwner` equals `local`) gets only the end of the match, so their rounds come from activity detection, and the match's last round ends at the world's end line. Ownership can change during a visit.
+     - The round going on at the end line ends there. A round that stopped up to 10 s before the line (the user stopped punching just before the bell) lasts until it. One that stopped earlier, such as a reset during a rest, is left alone.
    - World edits are optional, and only for an extra benefit. The design must work without them.
+3. **When:** after each recording, in the background at low priority. The Status tab lists the rounds with clock times and where each came from ("from the world" or "from your movement"), so the owner can compare them with what they remember. They aren't saved until M5 (`analysis.json`, D41).
+4. **The code** is in `VRCBoxerCoach.Core/Sessions/RoundDetection.cs`.
+5. **Checked on the owner's logs and recordings** (M4):
+   - the non-owner round test (Appendix A) gives 23:34:34–23:35:34 and 23:36:05–23:37:05, as the log's state lines say, plus the second match from 23:38:01 to its reset at 23:38:50;
+   - the parity evening's VR match gives two rounds from the world: 22:15:30–22:18:39 and 22:19:00–22:22:29;
+   - the parity session's Part 3 (no world lines) gives three rounds from movement, at 0:25–1:01, 1:32–2:22 and 3:00–3:44 into the recording: one for each round of shadowboxing, none in the walking rests, and none in the waving and sitting part. Whether the edges match what the user remembers is for the VR test.
 
 ### 9.4 Recording format
 
@@ -508,7 +520,7 @@ Shoulder roll and spine lean are estimated by VRChat's body-fitting unless a che
 
 | Screen | Contents |
 |---|---|
-| Status (home) | Shows the state of SteamVR, VRChat, OSC and the current world, plus recording state and Start/Stop buttons. A clear message when something's missing (e.g. "Turn on OSC in VRChat"). |
+| Status (home) | Shows the state of SteamVR, VRChat, OSC and the current world, plus recording state and Start/Stop buttons, and the last recording's rounds (§9.3). A clear message when something's missing (e.g. "Turn on OSC in VRChat"). |
 | Sessions | List with date, duration, rounds, size and a pin toggle. |
 | Session review | Summary, rounds, charts, a timeline of flagged moments, a per-punch table, the boxing world's punch counts for each match (D38), and the top 3 focus areas. |
 | Settings | Update channel; units (metric by default, imperial option); VRChat Player Height; stance; record in any world; automatic recording on/off (D42); storage cap; debug-data opt-in; rule thresholds (advanced). |

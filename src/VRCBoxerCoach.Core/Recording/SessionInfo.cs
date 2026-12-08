@@ -21,8 +21,11 @@ public sealed class SessionInfo
     /// <summary>The VRChat world the session started in, if known.</summary>
     public string? WorldId { get; set; }
 
-    /// <summary>Changes during the session, such as joining a world or an OSC value changing.</summary>
+    /// <summary>Changes during the session, such as joining a world, an OSC value changing or the user's ring in the boxing world.</summary>
     public List<SessionEvent> Events { get; set; } = [];
+
+    /// <summary>The boxing world's punch counts for each of the user's matches that ended while recording (D38, D41).</summary>
+    public List<WorldPunchCounts> WorldPunches { get; set; } = [];
 
     public CaptureStats Capture { get; set; } = new();
 
@@ -33,6 +36,10 @@ public sealed class SessionInfo
 /// <param name="TimeMicroseconds">Time since the recording started, on the same clock as the poses.</param>
 /// <param name="Name">For example "world" or "/avatar/parameters/TrackingType".</param>
 public sealed record SessionEvent(long TimeMicroseconds, string Name, string Value);
+
+/// <param name="TimeMicroseconds">When the world logged the counts, on the recording's clock (whole seconds).</param>
+/// <param name="Counts">By the world's category names, such as "HeadHit" (DESIGN.md Appendix A).</param>
+public sealed record WorldPunchCounts(long TimeMicroseconds, Dictionary<string, int> Counts);
 
 /// <summary>How well capture kept up. Shown after a session, and used to set the performance budget.</summary>
 public sealed class CaptureStats

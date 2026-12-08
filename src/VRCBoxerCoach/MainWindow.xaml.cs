@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly VRChatLogWatcher _vrchatLog = new();
     private readonly VRChatOsc _osc = new();
     private readonly VRChatOscState _oscState = new();
+    private readonly BoxingWorldState _boxingWorld = new();
     private readonly CancellationTokenSource _closing = new();
     // Twice a second: often enough for the recording timer, light while recording (DESIGN.md §6).
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
@@ -157,10 +158,37 @@ public partial class MainWindow : Window
             _recorder.SetWorld(world);
         }
 
+        // The boxing world's lines about the user's ring and punch counts (DESIGN.md §7.3, D41).
+        while (_vrchatLog.TryTakeWorldEvent(out BoxingWorldEvent? worldEvent))
+        {
+            switch (worldEvent)
+            {
+                case RingEvent ring:
+                    _boxingWorld.Apply(ring);
+                    _recorder.AddLogEvent(ring.Name, ring.Value, ring.LogTime);
+                    break;
+                case PunchCountsEvent punches:
+                    _recorder.AddWorldPunches(punches.LogTime, punches.Counts);
+                    break;
+            }
+        }
+
         WorldText.Text = !_steamVR.IsVRChatRunning ? "—"
             : world is null ? "Not in a world"
-            : world == VRChatLogReader.BoxingWorldId ? "Boxing world"
-            : "Another world";
+            : world != VRChatLogReader.BoxingWorldId ? "Another world"
+            : _boxingWorld.Description is { } corner ? $"Boxing world · {corner}"
+            : "Boxing world";
+    }
+
+    /// <summary>What's saved at time 0 of a recording: VRChat's OSC values and the user's ring.</summary>
+    private Dictionary<string, string> StartValues()
+    {
+        var values = new Dictionary<string, string>(_oscState.Values);
+        if (_steamVR.IsVRChatRunning)
+        {
+            foreach ((string name, string value) in _boxingWorld.Values) values[name] = value;
+        }
+        return values;
     }
 
     private void ShowOsc()
@@ -225,7 +253,7 @@ public partial class MainWindow : Window
             {
                 _updateDownload?.Cancel(); // no update downloads while recording
                 await _recorder.StartAsync(
-                    system, _steamVR.Devices, _worldId, _oscState.Values, _updates.CurrentVersion ?? "development build");
+                    system, _steamVR.Devices, _worldId, StartValues(), _updates.CurrentVersion ?? "development build");
                 _vrchatLog.StartCopyingParityLines(Path.Combine(_recorder.FolderPath!, ParityLog.FileName));
                 _recordingNote = null;
                 _parityNote = null;
@@ -316,6 +344,9 @@ public partial class MainWindow : Window
                       $"{session.Capture.MissedFrames} frames missed";
         if (session.Capture.DroppedFrames > 0) text += $", {session.Capture.DroppedFrames} frames dropped";
         text += ".";
+
+        int matches = session.WorldPunches.Count;
+        if (matches > 0) text += $" The world's punch counts saved for {matches} {(matches == 1 ? "match" : "matches")}.";
 
         if (session.Performance is { } performance)
         {

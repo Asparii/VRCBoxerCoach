@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M4 (body model, calibration, sessions and rounds), not started yet.
+- **Current milestone:** M4 (body model, calibration, sessions and rounds), in progress. The owner approved the plan on 2026-12-09 (§17), with D39–D45.
 - **M3 — done** (2026-12-09). The boxing world logs each ring's match state by itself, without any launch option. Two round tests showed that a player who doesn't own the ring gets every round event of their match to the second, while the ring's owner gets only the end of the match. The app uses these lines when the log has them (D37). The world also logs the user's punch counts by category at the end of each match, and the app will show them (D38).
 - **M2 — done** (2026-12-08). The parity world is uploaded privately (D34), and the app checks parity after each recording made there (D31, D32). The owner's parity session (D35) answered U1–U4 and U7 for their setup, and the owner accepted `docs/parity-report.md`.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.2` (3 betas since Main; promote by the 9th, RELEASING.md).
@@ -273,8 +273,10 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
   - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
   - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
-- **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests, to the second; its owner sees only the corners getting ready and the end of the match. The app uses them when they're there (D37, §9.3). Some of what the lines mean is still [VERIFY].
+- **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests, to the second; its owner sees only the corners getting ready and the end of the match. The app uses them when they're there (D37, §9.3), and saves the user's own ring's lines with the recording (§9.4, D41). Some of what the lines mean is still [VERIFY].
 - **Punch counts:** at the end of each match (by result or by reset), the boxing world logs how many of the user's own punches landed in each category (Appendix A). The app reads only `[SpawnPositionSaver] <category>: <n>` lines whose category is one of the 10 known names, and keeps only the number (D38).
+  - The world logs a set whenever **any** ring's match ends. So the app keeps only the set logged when the user's own match ends: by result, or by a reset while it was still running. Other rings' sets, and the second set at the reset after a result, are all zeros ([VERIFY] U14).
+  - The 10 lines of a set can straddle a second, so they're grouped by order, not by time.
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round events, punch counts).
   - Never store, display or send raw log lines.
@@ -301,7 +303,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - the offset from each controller to VRChat's hand tracking point and hand bone (U3);
   - which bone VRChat pinned each tracker to: the one that turns with it (U2);
   - the latency (U7), and the times of the hands-up markers;
-  - error for each estimated joint: only once the app has a body model (M4). `parity-log.txt` lets the check run again then.
+  - VRChat's estimated joints aren't checked: the app's body model has only tracked points (D44).
 - **Output:** `parity-report.md` in the session folder (D32). `docs/parity-report.md` collects the owner's results, and its numbers drive §8.
 
 ---
@@ -317,12 +319,15 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Estimated joints:** VRChat's body-fitting (IK) fills in spine, shoulders, and any untracked elbows and knees. It also adapts the pose to the avatar's proportions. These can't be reproduced exactly, so per R1 they're labelled "estimated" or not used for coaching.
 - **Calibration:**
   - VRChat assigns trackers **by position** at calibration and ignores trackers outside its calibration range.
-  - **Primary method:** when OSC `TrackingType` changes to full body, take the poses from that moment and copy the assignment and offsets ([VERIFY] U1, U2).
-  - **Fallback:** O7.
+  - **How the app does it (D40):** after the session, from the recording itself. It finds which tracker is the hip, feet, chest, knees or elbows from where they sit while the user stands: their height under the headset, and left or right of it.
+  - A calibration inside the recording (OSC `TrackingType` going 2 → 4, 5 or 6 without an avatar change, U1) starts a new setup, worked out again from the poses just after it.
+  - Why not only VRChat's calibration moment: with automatic recording, people usually calibrate when they arrive and box later, so most recordings don't contain it. This way also works with OSC off.
+  - **Offsets:** the body model uses each tracker's own pose (D44). VRChat's offset from tracker to bone depends on the avatar and changes at each calibration (U2), and the app can't know the avatar's bones. Within a setup the offset is fixed, so rotations, speeds and timing are exact; distances between body parts can be a few centimetres off.
 - **Scale:**
   - *s* = the avatar's eye height (`/avatar/eyeheight`) ÷ the player's eye height, and VRChat's head is the headset's position times *s* (U4, verified).
   - The player's eye height depends only on VRChat's Player Height setting: about 0.9525 × Player Height − 21 mm, measured at 160, 180 and 200 cm (`docs/parity-report.md`).
   - The user enters their Player Height in Settings, copied from VRChat. Only Player Height mode is supported, not arm span (D36).
+  - Without a Player Height, or without OSC's avatar eye height, there's no *s*, and only real-world values are shown.
 - **Speeds and distances:**
   - Show the **real-world** value. Optionally also show the in-world value (real × *s*), which is what an in-world speed meter would display.
   - Body-relative metrics (normalised by the user's height and arm span) don't change with scale.
@@ -337,13 +342,17 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
 - **Recording starts automatically when all of these are true:**
   - SteamVR is running;
   - VRChat is running;
-  - the user is in a world from the "boxing worlds" list (by default just the boxing world above; a setting allows any world);
-  - boxing activity is detected.
+  - the user is in the boxing world, or in any world if **Record in any world** is on (D42);
+  - boxing activity is detected: a controller goes faster than 3 m/s at least 10 times within 20 s (D39). The app checks the controllers' speed 10 times a second, only while the other conditions hold.
+- The first ~8 s of boxing aren't recorded while the app makes sure. There's no pre-roll buffer (D39).
 - **Recording stops automatically when:**
   - the user leaves the world;
   - VRChat closes;
-  - or there's been no activity for the idle timeout (O6).
-- **Manual override:** Start and Stop buttons in the desktop window always win.
+  - or there's been no boxing activity for **3 minutes**, the idle timeout (D39). It counts from the last moment the activity rule held.
+- **Automatic recording** can be turned off in Settings (on by default, D42). Then only the buttons record.
+- **Manual override (D43):** Start and Stop buttons in the desktop window always win.
+  - A recording started with **Start** stops only with **Stop**, or when SteamVR or the app closes: never by the idle timeout or a world change.
+  - After **Stop** ends an automatic recording, no new one starts until the user has been idle for the timeout or changed worlds.
 
 ### 9.2 Session
 
@@ -351,18 +360,18 @@ One continuous recording, containing rounds.
 
 ### 9.3 Rounds [DECIDED: activity detection + world rounds]
 
-1. **Activity-based:** always available. The session splits into work and rest periods.
+1. **Activity-based:** always available. The session splits into work and rest periods, using the same activity rule as §9.1 (D39).
 2. **World round events** (D37): when the VRChat log has them, they take priority.
    - A user who doesn't own their ring gets each match's start, each rest's start and end, and the end of the match (Appendix A). The ring is the one whose lines carry the user's `local` ID.
-   - A ring's owner (`ringOwner` equals `local`) gets only the end of the match, so their rounds come from activity detection. Ownership can change during a visit.
+   - A ring's owner (`ringOwner` equals `local`) gets only the end of the match, so their rounds come from activity detection, and the match's last round ends at the world's end line. Ownership can change during a visit.
    - World edits are optional, and only for an extra benefit. The design must work without them.
 
 ### 9.4 Recording format
 
 - **Layout:** one folder per session.
-  - `session.json`: format version, app version, start and end times, devices, calibration, scale, world ID, pinned flag, summary.
+  - `session.json`: format version, app version, start and end times, devices, world ID, events, the world's punch counts, pinned flag, summary.
   - `poses.bin`: versioned binary frames, compressed.
-  - `analysis.json`: the results. Can be regenerated when rules change.
+  - `analysis.json`: the results, including calibration, scale and rounds (D41). Can be regenerated when rules change. Written from M5 on.
   - `parity-log.txt` and `parity-report.md`: only for recordings in the parity world (§7.4, D32).
 - **Readers must accept older format versions.** Recordings must survive app updates and channel switches, including downgrades.
 - **Folder name:** the local start time, e.g. `sessions\2026-12-05_20-15-00\`.
@@ -376,6 +385,12 @@ One continuous recording, containing rounds.
   - `events`: changes during the session, in time order, each with `timeMicroseconds`, `name` and `value`:
     - `world`: the player joined a world (`value` = its ID) or left one (`value` = `""`). The time is when the app noticed, within about 2 seconds;
     - an OSC address from §7.2, such as `/avatar/parameters/TrackingType`. The time is when the message arrived. `value` is text: `true`/`false`, a number written with a `.` decimal point, or the avatar ID for `/avatar/change`. The values known when recording starts are saved at time 0;
+    - the boxing world's lines about the user's own ring (§7.3, D41). Their time is the log's own clock (whole seconds), turned into the recording's time. The values known when recording starts are saved at time 0:
+      - `ring`: the user's ring and corner, such as `1 blue`, from `[RingState]` lines; `""` when they leave the world;
+      - `ringOwner`: `true` if the user owns that ring;
+      - `ringState`: the ring's state number, from `STATE RECEIVED` lines. Only users who don't own the ring get them (D37);
+      - `matchEnd`: `result` or `reset`, when the user's match ends;
+  - `worldPunches`: the world's punch counts for each of the user's matches that ended during the recording (D38, D41). Each has `timeMicroseconds` and `counts`, by the world's 10 category names (Appendix A), for example `{ "HeadHit": 2, "Guard": 36, … }`;
   - `capture`: `frames`, `missedFrames`, `droppedFrames` and `allocatedBytes` (counted from the second frame; should be 0, R2);
   - `performance` (§14), saved when recording stops (`null` before that):
     - `captureMicroseconds`: `median`, `p99` and `max` time the capture loop spent on one frame;
@@ -383,7 +398,7 @@ One continuous recording, containing rounds.
     - `displayHz`: the headset's refresh rate when recording started;
     - `vrFrames`: `presented`, `dropped` and `reprojected` frames of the VR game, from SteamVR. `null` if the game restarted during the recording. On a wireless headset `dropped` and `reprojected` stay near 0, because the headset smooths late frames itself, so `presented` divided by the recording's length (VRChat's frame rate) is the useful number.
 
-  Calibration, scale, the pinned flag and the summary are added by the milestones that create them. Readers treat a missing field as empty.
+  The pinned flag and the summary are added by the milestones that create them. Calibration, scale and rounds are worked out after the session, and saved in `analysis.json` from M5 (D41). Readers treat a missing field as empty. New fields don't change `formatVersion`: older versions ignore them, so recordings still open after a downgrade.
 - **`poses.bin`** is little-endian:
   - **Header:** `VRCBPOSE` (8 bytes), then the format version (int32, `1`).
   - **Blocks:** about 2 seconds of frames each, compressed with Brotli. Each block has:
@@ -490,7 +505,7 @@ Shoulder roll and spine lean are estimated by VRChat's body-fitting unless a che
 | Status (home) | Shows the state of SteamVR, VRChat, OSC and the current world, plus recording state and Start/Stop buttons. A clear message when something's missing (e.g. "Turn on OSC in VRChat"). |
 | Sessions | List with date, duration, rounds, size and a pin toggle. |
 | Session review | Summary, rounds, charts, a timeline of flagged moments, a per-punch table, the boxing world's punch counts for each match (D38), and the top 3 focus areas. |
-| Settings | Update channel; units (metric by default, imperial option); VRChat Player Height; stance; boxing worlds list; auto-record on/off; storage cap; debug-data opt-in; rule thresholds (advanced). |
+| Settings | Update channel; units (metric by default, imperial option); VRChat Player Height; stance; record in any world; automatic recording on/off (D42); storage cap; debug-data opt-in; rule thresholds (advanced). |
 | First run | Welcome, how to turn on OSC, debug-data consent (§13), channel choice. |
 
 - **Charts:** use a GPL-compatible charting library (O5).
@@ -614,7 +629,7 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - synthetic poses for each metric and rule;
   - recording-format round trips, including reading older versions.
 - **Recorded test files:**
-  - Short real sessions recorded by the owner, stored in `tests/fixtures/`, each under 5 MB.
+  - Short real sessions recorded by the owner, stored in `tests/fixtures/`, each under 5 MB. Avatar and world IDs in them are replaced with placeholders (D45).
   - Saved expected outputs ("golden" files) catch regressions.
   - Record clear examples of each technique: good jab, dropped guard, slip, pivot, and so on. The parity session (§7.4) records the first set, each done well and then with a common mistake.
 - **Parity:** the M2 report. Re-run it whenever calibration or scale code changes.
@@ -698,6 +713,14 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - automatic recording (§9.1);
   - round detection (§9.3), using the world's round events when the log has them (D37);
   - saving the world's punch counts for each match with the session (D38). This adds to the recording format (§9.4), so the layout goes to the owner first.
+- **Plan** (approved 2026-12-09, D39–D45), one PR at a time:
+  1. these decisions in this document;
+  2. save the world's ring lines and punch counts (§9.4);
+  3. automatic recording (§9.1), with the Automatic recording and Record in any world settings;
+  4. rounds after each recording (§9.3), listed on the Status tab with clock times;
+  5. the Player Height setting and the scale (§8);
+  6. calibration and the body model (§8, D40, D44);
+  7. the Status update, after the owner's VR test.
 - **Done when:** recordings start and stop correctly in the boxing world, and the round boundaries match what the owner remembers.
 
 ### M5 — Metrics, rules and review UI
@@ -752,6 +775,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | U11 | Velopack uninstall leaves `%LocalAppData%\VRCBoxerCoach.Data\` intact | Test uninstall | M6 |
 | U12 | Release pipeline first run: `vpk download` with no previous release, `--merge` onto semantic-release's release, Setup.exe file names, Velopack's GitHub source finds the latest stable after many betas | First beta and stable releases | M0 — **verified**, see below |
 | U13 | SteamVR names VRChat `steam.app.438100` when it's the app in the headset | Steam's VR app list, then the Status tab with VRChat running | M1 — **verified**, see below |
+| U14 | The punch-count set logged at the end of the user's match holds all their punches in it, even if another ring's match ends meanwhile (every ring's end logs a set, §7.3) | Box a match while another ring's match ends | M4 |
+| U15 | The activity rule (a controller faster than 3 m/s at least 10 times within 20 s, D39) tells boxing from other movement | The M4 VR test, and the owner's recordings | M4 |
 
 ### Results
 
@@ -817,8 +842,8 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | O3 | CPU budget and capture-thread priority | **Resolved:** D27. |
 | O4 | OSC library, or a tiny built-in parser | **Resolved:** D26. |
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
-| O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
-| O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |
+| O6 | Idle timeout before automatic recording stops | **Resolved:** D39. |
+| O7 | Calibration fallback if the `TrackingType` trigger doesn't work | **Resolved:** D40. |
 | O8 | Use of world round events | **Resolved:** D37. |
 | O9 | GlitchTip DSN / URL | From the owner's server setup. |
 | O10 | Sign-off on the default rule set | Owner reviews before testers get M5. |
@@ -869,6 +894,13 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D36 | Only VRChat's Player Height mode is supported. Arm-span mode isn't modelled, and Settings asks only for the Player Height | Owner's choice: the boxing world only allows Player Height mode, and arm-span mode lifts the play area by an amount that isn't understood yet (U4). |
 | D37 | World round events are used when the log has them: a user who doesn't own their ring gets rounds and rests from the world's state lines. For the ring's owner, rounds come from activity detection, and the log gives only the end of the match | Owner's choice (O8), after two round tests: the lines are exact to the second, but the world logs them only for players who don't own the ring (Appendix A). |
 | D38 | The app shows the boxing world's own punch counts for each match: head and body hits by strength (glancing, normal, hard, critical), blocked punches and punches through the guard. Only those numbers are read from the log | Owner's request: the world already judges each punch, and its counts sit well next to the app's form feedback. The lines have no player names. |
+| D39 | Automatic recording counts as boxing when a controller goes faster than 3 m/s at least 10 times within 20 s, and stops after 3 minutes without it (the idle timeout). No pre-roll: the first ~8 s of boxing aren't recorded | Owner's choice (O6). In the parity session's Part 3, boxing gave at least 12 in every 20 s, waving at most 8 and walking rests at most 3; a 10 s window couldn't tell waving from boxing. 3 minutes keeps rests and a quick next match in one recording, and a real break ends it. |
+| D40 | Calibration is worked out from the recording itself: each tracker's body part from where it sits while the user stands, and again after each calibration inside the recording | Owner's choice (O7). With automatic recording, people usually calibrate before the recording starts, so most recordings don't contain VRChat's calibration moment. Needs no button, and works with OSC off. |
+| D41 | The world's lines about the user's ring are saved as they come: session events `ring`, `ringOwner`, `ringState` and `matchEnd`, and a `worldPunches` list (§9.4). `formatVersion` stays 1. Calibration, scale and rounds are worked out after the session and saved in `analysis.json` from M5, not in session.json | Owner's choice: if more of the world's flags turn out to mean something else, old recordings can be worked out again. Older versions ignore the new fields, so recordings survive a downgrade. |
+| D42 | M4 adds three settings: Player Height (cm, empty by default), Automatic recording (on by default) and Record in any world (off by default). A checkbox replaces the boxing worlds list | Owner's choice: simpler than editing a list of world IDs. |
+| D43 | Manual override: a recording started with Start stops only with Stop, or when SteamVR or the app closes. After Stop ends an automatic recording, no new one starts until the user has been idle for the timeout or changed worlds | Owner's choice: the buttons always win, and a manual recording (such as a parity session) isn't cut short. |
+| D44 | The body model has tracked points only: headset, controllers, and each tracker with its body part, plus the body's position and facing. VRChat's estimated joints aren't modelled, and the parity check doesn't measure them | Owner's choice: no v1 metric needs them (§10.2), and R1 says not to coach on them. |
+| D45 | Short clips of the owner's recordings (under 5 MB each) go in `tests/fixtures/`, with avatar and world IDs replaced by placeholders | Owner's choice: CI tests activity and round detection on real movement (§15). |
 
 ---
 
@@ -985,3 +1017,4 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - **Per punch** there's only the untagged `OwnerDamage:<n> ::` line, each followed by a matching `OwnerDamage:switch:<n> ::`, and only in the ring owner's log. The desktop round test had 122, against the owner's 45 counted punches, so they probably cover both boxers. The number (2 to 52) is a code not understood yet.
 - `PunchSpeed=10.33333=` is the same in every line, so it's a setting, not a measurement.
 - None of these lines has a player name. The app will show the counts for each match (D38); how is O12.
+- **Every ring's end logs a set** (found while planning M4, 2026-12-09, in the same visit's log). The world logs a set whenever any ring's match ends, by result or by reset: 12 sets in that visit, 6 of them at the end of the user's own matches (one of those was all zeros too). The others, from other rings' matches and from the reset after a match that already had a result, were all zeros. Once, a set's 10 lines straddled a second. The 7 December afternoon visit had 250 state lines but no count lines at all, so they may not always come. Whether another ring's end during the user's match splits their counts hasn't been seen yet (U14).

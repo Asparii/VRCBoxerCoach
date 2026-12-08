@@ -15,6 +15,7 @@ public class ParityCheckTests
 {
     private const double Seconds = 40;
     private const double CalibratedAt = 20;          // TrackingType dips here, and the scale changes
+    private const double BlipAt = 30;                // for one second the scale is 0.7% off, as fast moves can make it
     private const double Lag = 0.04;                 // VRChat shows each SteamVR pose 40 ms later
     private const double VRChatClockAtStart = 1000.1234;
 
@@ -47,10 +48,18 @@ public class ParityCheckTests
         Assert.Equal(2, Result.Setups.Count);
         Assert.InRange(Result.Setups[0].Scale, 0.899, 0.901);
         Assert.InRange(Result.Setups[1].Scale, 0.799, 0.801);
-        Assert.InRange(Result.Setups[0].EndSeconds, 19, CalibratedAt);
-        Assert.InRange(Result.Setups[1].StartSeconds, CalibratedAt, 21.1);
+        // The seconds around the calibration are left out: from 2 s before it to 3 s after it ends.
+        Assert.InRange(Result.Setups[0].EndSeconds, 17, CalibratedAt - 2);
+        Assert.InRange(Result.Setups[1].StartSeconds, CalibratedAt + 0.2 + 3, 24.1);
         Assert.Equal(1.6, Result.Setups[0].AvatarEyeHeight);
         Assert.InRange(Result.Setups[1].HeadErrorMedianMm, 0, 1);
+    }
+
+    [Fact]
+    public void A_one_second_blip_in_the_scale_does_not_split_a_setup()
+    {
+        Assert.Equal(2, Result.Setups.Count);
+        Assert.InRange(Result.Setups[1].EndSeconds, Seconds - 1, Seconds);
     }
 
     [Fact]
@@ -94,7 +103,9 @@ public class ParityCheckTests
         string report = ParityReport.ToMarkdown(Result, Session());
 
         Assert.Contains("- Latency: 40 ms.", report);
-        Assert.Contains("| 1 | 0:00–0:19 | — | 0.9000 | 1.600 m | 1.778 m |", report);
+        Assert.Contains("| 1 | 0:00–0:17 | — | 0.9000 | 1.600 m | 1.778 m |", report);
+        Assert.Contains("with 0 pauses over 0.1 s", report);
+        Assert.Contains("1 marker, at 0:10.", report);
         Assert.Contains("| Tracker 1 (Tracker) | hips (typically", report);
     }
 
@@ -110,7 +121,10 @@ public class ParityCheckTests
         Assert.Contains("couldn't finish", ParityReport.ToMarkdown(result, session));
     }
 
-    private static double ScaleAt(double time) => time < CalibratedAt ? 0.9 : 0.8;
+    private static double ScaleAt(double time) =>
+        time < CalibratedAt ? 0.9
+        : time >= BlipAt && time < BlipAt + 1 ? 0.8 * 1.007
+        : 0.8;
 
     private static SessionInfo Session() => new()
     {

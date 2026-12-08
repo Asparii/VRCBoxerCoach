@@ -22,8 +22,12 @@ public static class ParityCheck
     private const double BinSeconds = 1;
     private const int MinLinesPerBin = 10;
     private const float StandingHeight = 1.0f;  // metres; the scale is measured while the headset is higher
-    private const double NewScale = 0.005;      // a scale change of 0.5% starts a new setup
+    private const double NewScale = 0.005;      // a scale change of 0.5%, for 2 seconds in a row, starts a new setup
     private const double MinSetupSeconds = 5;
+    // Around a calibration or avatar change the avatar's hands can be up to 1 m off the controllers,
+    // from about 2 s before VRChat's OSC event to 2 s after it, so those seconds are left out.
+    private const double BeforeChangeSeconds = 2;
+    private const double AfterChangeSeconds = 3;
     private const int MaxLagMilliseconds = 500;
     private const int RefineMilliseconds = 50;
     private const int MovementStep = 5;         // VRChat frames
@@ -256,23 +260,42 @@ public static class ParityCheck
         ];
 
         var setups = new List<(int First, int End)>();
+        var setupScales = new List<double>();
         int first = -1, end = -1;
-        double previous = double.NaN;
+        // A second whose scale is off the setup's. During fast moves one second can be 0.3% off each way,
+        // so the setup only ends if the next measured second is off the same way too.
+        (int First, int End, double Scale)? odd = null;
         foreach ((int binFirst, int binEnd) in Bins(vr))
         {
             double start = Math.Floor(vr.Times[binFirst] / BinSeconds) * BinSeconds;
-            bool changed = changes.Any(t => t >= start && t < start + BinSeconds);
-            double scale = scales[binFirst];
-            if (!changed && double.IsNaN(scale)) continue; // e.g. crouching: it doesn't end the setup
-
-            if (changed || (first >= 0 && Math.Abs(scale - previous) > previous * NewScale))
+            if (changes.Any(t => t - BeforeChangeSeconds < start + BinSeconds && t + AfterChangeSeconds > start))
             {
                 Close();
-                if (changed) continue; // this second is part way through a change
+                continue;
             }
+            double scale = scales[binFirst];
+            if (double.IsNaN(scale)) continue; // e.g. crouching: it doesn't end the setup
+
+            double reference = first >= 0 ? Median(setupScales) : double.NaN;
+            if (first >= 0 && Math.Abs(scale - reference) > reference * NewScale)
+            {
+                if (odd is not { } before)
+                {
+                    odd = (binFirst, binEnd, scale);
+                    continue;
+                }
+                if (Math.Sign(before.Scale - reference) == Math.Sign(scale - reference))
+                {
+                    // The scale changed: a new setup starts at the first odd second.
+                    Close();
+                    first = before.First;
+                    setupScales.Add(before.Scale);
+                }
+            }
+            odd = null;
             if (first < 0) first = binFirst;
             end = binEnd;
-            previous = scale;
+            setupScales.Add(scale);
         }
         Close();
         return setups;
@@ -281,6 +304,8 @@ public static class ParityCheck
         {
             if (first >= 0 && vr.Times[end - 1] - vr.Times[first] >= MinSetupSeconds) setups.Add((first, end));
             first = -1;
+            odd = null;
+            setupScales.Clear();
         }
     }
 

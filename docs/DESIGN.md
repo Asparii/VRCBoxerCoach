@@ -345,15 +345,20 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - VRChat is running;
   - the user is in the boxing world, or in any world if **Record in any world** is on (D42);
   - boxing activity is detected: a controller goes faster than 3 m/s at least 10 times within 20 s (D39). The app checks the controllers' speed 10 times a second, only while the other conditions hold.
+    - The speed is SteamVR's unpredicted controller velocity, the faster of the two controllers. A fast move counts when the speed goes over 3 m/s, so one long fast swing counts once.
 - The first ~8 s of boxing aren't recorded while the app makes sure. There's no pre-roll buffer (D39).
 - **Recording stops automatically when:**
-  - the user leaves the world;
+  - the user leaves the world (moving to another instance counts);
   - VRChat closes;
   - or there's been no boxing activity for **3 minutes**, the idle timeout (D39). It counts from the last moment the activity rule held.
 - **Automatic recording** can be turned off in Settings (on by default, D42). Then only the buttons record.
 - **Manual override (D43):** Start and Stop buttons in the desktop window always win.
   - A recording started with **Start** stops only with **Stop**, or when SteamVR or the app closes: never by the idle timeout or a world change.
-  - After **Stop** ends an automatic recording, no new one starts until the user has been idle for the timeout or changed worlds.
+  - After **Stop**, no new recording starts by itself until the user has been idle for the timeout or changed worlds. This holds whichever way the recording started, so Stop never leads straight to a new recording. The idle time counts from the later of the Stop and the last boxing.
+  - The same wait follows a recording that stops with an error or fails to start, so a problem such as a full disk doesn't start a new recording every second.
+- **The Status tab** says what automatic recording is doing: "Recording by itself", waiting for boxing, waiting after Stop, or off.
+- **The code** is in `VRCBoxerCoach.Core/Sessions/`: `BoxingActivity` (the activity rule) and `AutoRecording` (when to start and stop).
+- **Checked on the owner's recordings:** in the parity session's Part 3, the rule found all three rounds of boxing, 8–10 s after each began, and none of the rests or the waving.
 
 ### 9.2 Session
 

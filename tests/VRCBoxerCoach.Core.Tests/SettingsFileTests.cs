@@ -53,6 +53,29 @@ public sealed class SettingsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_then_load_keeps_the_recording_settings()
+    {
+        await SettingsFile.SaveAsync(SettingsPath, new AppSettings { AutomaticRecording = false, RecordInAnyWorld = true });
+
+        AppSettings? loaded = await SettingsFile.LoadAsync(SettingsPath);
+
+        Assert.False(loaded?.AutomaticRecording);
+        Assert.True(loaded?.RecordInAnyWorld);
+    }
+
+    [Fact]
+    public async Task An_older_settings_file_records_by_itself_in_the_boxing_world_only()
+    {
+        Directory.CreateDirectory(_folder);
+        await File.WriteAllTextAsync(SettingsPath, """{ "updateChannel": "beta" }""", TestContext.Current.CancellationToken);
+
+        AppSettings? loaded = await SettingsFile.LoadAsync(SettingsPath);
+
+        Assert.True(loaded?.AutomaticRecording);
+        Assert.False(loaded?.RecordInAnyWorld);
+    }
+
+    [Fact]
     public async Task Load_throws_when_the_file_is_damaged()
     {
         Directory.CreateDirectory(_folder);

@@ -19,6 +19,7 @@ public sealed class SteamVRConnection : IDisposable
     private const int AfterQuitMilliseconds = 10_000;
 
     private readonly StringBuilder _text = new(256);
+    private readonly TrackedDevicePose_t[] _poses = new TrackedDevicePose_t[OpenVR.k_unMaxTrackedDeviceCount];
     private CVRSystem? _system;
     private long _nextRetry;
     private uint _sceneProcessId;
@@ -63,6 +64,27 @@ public sealed class SteamVRConnection : IDisposable
         if (devicesChanged) Devices = ReadDevices();
         bool vrchatChanged = UpdateVRChatRunning();
         return devicesChanged || vrchatChanged;
+    }
+
+    /// <summary>
+    /// The faster controller's speed in metres per second, from SteamVR's velocity, or 0 if neither is tracked.
+    /// For telling when the user boxes (DESIGN.md §9.1).
+    /// </summary>
+    public float FastestHandSpeed()
+    {
+        if (_system is null || QuitRequested) return 0;
+
+        // Unpredicted, like the recordings.
+        _system.GetDeviceToAbsoluteTrackingPose(ETrackingUniverseOrigin.TrackingUniverseStanding, 0, _poses);
+        float fastest = 0;
+        foreach (TrackedDevice device in Devices)
+        {
+            if (device.Kind != DeviceKind.Controller || !_poses[device.Index].bPoseIsValid) continue;
+
+            HmdVector3_t v = _poses[device.Index].vVelocity;
+            fastest = MathF.Max(fastest, MathF.Sqrt(v.v0 * v.v0 + v.v1 * v.v1 + v.v2 * v.v2));
+        }
+        return fastest;
     }
 
     public void Disconnect()

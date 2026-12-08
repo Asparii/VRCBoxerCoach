@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Text;
 using VRCBoxerCoach.Core.VRChat;
@@ -8,6 +10,7 @@ namespace VRCBoxerCoach.VRChat;
 /// Reads new text from VRChat's newest log file once a second, off the UI thread.
 /// The file is opened in shared mode, so VRChat is never blocked (DESIGN.md §7.3).
 /// While recording, it also copies the parity world's lines into the session folder (D32).
+/// The boxing world's events about the user's ring are passed on to the UI thread (D41).
 /// </summary>
 public sealed class VRChatLogWatcher
 {
@@ -19,6 +22,7 @@ public sealed class VRChatLogWatcher
     private string? _path;
     private long _position;
     private volatile string? _worldId;
+    private readonly ConcurrentQueue<BoxingWorldEvent> _worldEvents = new();
 
     // Requests from the UI thread, picked up by the watcher thread. Only the watcher thread writes the file.
     private readonly Lock _gate = new();
@@ -29,6 +33,10 @@ public sealed class VRChatLogWatcher
 
     /// <summary>The world in VRChat's newest log, or null. Only meaningful while VRChat is running.</summary>
     public string? WorldId => _worldId;
+
+    /// <summary>The boxing world's next event about the user's ring, oldest first (DESIGN.md §7.3).</summary>
+    public bool TryTakeWorldEvent([NotNullWhen(true)] out BoxingWorldEvent? worldEvent) =>
+        _worldEvents.TryDequeue(out worldEvent);
 
     /// <summary>Watches the log on a background thread until cancelled.</summary>
     public Task RunAsync(CancellationToken cancel) => Task.Run(() => WatchAsync(cancel), cancel);
@@ -166,10 +174,14 @@ public sealed class VRChatLogWatcher
         }
         _position = stream.Position;
         _worldId = _reader.WorldId;
+        foreach (BoxingWorldEvent worldEvent in _reader.BoxingWorld.TakeEvents()) _worldEvents.Enqueue(worldEvent);
     }
 
     private void StartOver()
     {
+        // A new file means VRChat started again, so the user isn't in a ring any more.
+        if (_reader.BoxingWorld.IsInRing) _worldEvents.Enqueue(new RingEvent(DateTime.Now, BoxingWorldReader.RingName, ""));
+
         _position = 0;
         _reader = new VRChatLogReader { ParityLines = _parityLines };
         _worldId = null;

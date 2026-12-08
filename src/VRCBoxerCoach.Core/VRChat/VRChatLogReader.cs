@@ -5,8 +5,8 @@ using VRCBoxerCoach.Core.Parity;
 namespace VRCBoxerCoach.Core.VRChat;
 
 /// <summary>
-/// Follows world joins and leaves in VRChat's log (DESIGN.md §7.3).
-/// Only the world ID is kept. Log lines contain other players' names, so they're never stored.
+/// Follows world joins and leaves in VRChat's log, and the boxing world's own lines about the user's ring (DESIGN.md §7.3).
+/// Only the world ID and the ring's numbers are kept. Log lines contain other players' names, so they're never stored.
 /// </summary>
 public sealed class VRChatLogReader
 {
@@ -30,6 +30,9 @@ public sealed class VRChatLogReader
     /// Only exact parity lines are copied: numbers, never names.
     /// </summary>
     public TextWriter? ParityLines { get; set; }
+
+    /// <summary>The boxing world's lines about the user's ring and punch counts (D37, D38).</summary>
+    public BoxingWorldReader BoxingWorld { get; } = new();
 
     /// <summary>Reads a piece of the log. It may stop partway through a line.</summary>
     public void ReadText(ReadOnlySpan<char> text)
@@ -63,6 +66,8 @@ public sealed class VRChatLogReader
             return false;
         }
 
+        if (BoxingWorld.ReadLine(line)) return false;
+
         // Only the first "[Behaviour]" counts. A player's name later in a line can't fake an event.
         int start = line.IndexOf(Behaviour);
         if (start < 0) return false;
@@ -74,13 +79,23 @@ public sealed class VRChatLogReader
             ReadOnlySpan<char> id = text[Joining.Length..];
             int end = id.IndexOfAnyExcept(WorldIdCharacters);
             if (end >= 0) id = id[..end];
-            return id.Length > WorldPrefix.Length && SetWorld(id.ToString());
+            if (id.Length <= WorldPrefix.Length) return false;
+
+            BoxingWorld.LeaveWorld(TimeOf(line));
+            return SetWorld(id.ToString());
         }
 
-        if (text.TrimEnd().SequenceEqual(LeftRoom)) return SetWorld(null);
+        if (text.TrimEnd().SequenceEqual(LeftRoom))
+        {
+            BoxingWorld.LeaveWorld(TimeOf(line));
+            return SetWorld(null);
+        }
 
         return false;
     }
+
+    private static DateTime TimeOf(ReadOnlySpan<char> line) =>
+        VRChatLogLine.TryRead(line, out DateTime time, out _) ? time : DateTime.Now;
 
     private bool SetWorld(string? worldId)
     {

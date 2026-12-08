@@ -271,12 +271,13 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - leaving: `[Behaviour] OnLeftRoom`.
   - Only the first `[Behaviour]` in a line counts, so a player's name can't fake an event.
   - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
-  - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
+  - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.) In the boxing world it adds the user's ring and corner, and "ring owner" when they own it.
   - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
 - **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests, to the second; its owner sees only the corners getting ready and the end of the match. The app uses them when they're there (D37, §9.3), and saves the user's own ring's lines with the recording (§9.4, D41). Some of what the lines mean is still [VERIFY].
 - **Punch counts:** at the end of each match (by result or by reset), the boxing world logs how many of the user's own punches landed in each category (Appendix A). The app reads only `[SpawnPositionSaver] <category>: <n>` lines whose category is one of the 10 known names, and keeps only the number (D38).
   - The world logs a set whenever **any** ring's match ends. So the app keeps only the set logged when the user's own match ends: by result, or by a reset while it was still running. Other rings' sets, and the second set at the reset after a result, are all zeros ([VERIFY] U14).
   - The 10 lines of a set can straddle a second, so they're grouped by order, not by time.
+  - Some fields hold names with spaces (`ringRoot=ring 3 (4)`), so the app skips every field it doesn't read. Each field it reads must appear exactly once, as a whole number or `True`/`False`, so text in another field can't fake it. The code is in `VRCBoxerCoach.Core/VRChat/BoxingWorldReader.cs`.
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round events, punch counts).
   - Never store, display or send raw log lines.
@@ -386,7 +387,7 @@ One continuous recording, containing rounds.
     - `world`: the player joined a world (`value` = its ID) or left one (`value` = `""`). The time is when the app noticed, within about 2 seconds;
     - an OSC address from §7.2, such as `/avatar/parameters/TrackingType`. The time is when the message arrived. `value` is text: `true`/`false`, a number written with a `.` decimal point, or the avatar ID for `/avatar/change`. The values known when recording starts are saved at time 0;
     - the boxing world's lines about the user's own ring (§7.3, D41). Their time is the log's own clock (whole seconds), turned into the recording's time. The values known when recording starts are saved at time 0:
-      - `ring`: the user's ring and corner, such as `1 blue`, from `[RingState]` lines; `""` when they leave the world;
+      - `ring`: the user's ring and corner, such as `1 blue`, from `[RingState]` lines; `""` when they leave their corner or the world. The world empties both corners for a moment at each reset, so a reset gives `""` and then the corner again;
       - `ringOwner`: `true` if the user owns that ring;
       - `ringState`: the ring's state number, from `STATE RECEIVED` lines. Only users who don't own the ring get them (D37);
       - `matchEnd`: `result` or `reset`, when the user's match ends;

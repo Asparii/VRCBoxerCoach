@@ -22,6 +22,10 @@ public sealed class SessionRecorder
     private const double EarlyWakeSeconds = 0.001;
     private const int MaxTimedMicroseconds = 10_000;
 
+    // VRChat's log reaches the app up to about 2 seconds after a line is written. Older lines come from
+    // reading the log's history when the app starts, so they're left out of a recording.
+    private static readonly TimeSpan LogLinesLate = TimeSpan.FromSeconds(5);
+
     private readonly FrameRing _ring = new(RingFrames);
     private readonly TimingHistogram _captureTimes = new(MaxTimedMicroseconds);
     private TimeSpan _cpuAtStart;
@@ -57,12 +61,12 @@ public sealed class SessionRecorder
     /// <summary>The last finished session, for showing a summary.</summary>
     public SessionInfo? LastSession { get; private set; }
 
-    /// <param name="oscValues">VRChat's OSC values at the start, saved as events at time 0.</param>
+    /// <param name="startValues">VRChat's OSC values and the user's ring at the start, saved as events at time 0.</param>
     public async Task StartAsync(
         CVRSystem system,
         IReadOnlyList<TrackedDevice> devices,
         string? worldId,
-        IReadOnlyDictionary<string, string> oscValues,
+        IReadOnlyDictionary<string, string> startValues,
         string appVersion)
     {
         if (IsRecording) return;
@@ -74,7 +78,7 @@ public sealed class SessionRecorder
             StartedAt = DateTimeOffset.Now,
             Devices = [.. devices],
             WorldId = worldId,
-            Events = [.. oscValues.Select(v => new SessionEvent(0, v.Key, v.Value))],
+            Events = [.. startValues.Select(v => new SessionEvent(0, v.Key, v.Value))],
         };
         // Save straight away, so the folder makes sense even if the app closes unexpectedly.
         await SessionFile.SaveAsync(Path.Combine(folder, SessionFile.FileName), _session);
@@ -142,6 +146,31 @@ public sealed class SessionRecorder
 
         long microseconds = Stopwatch.GetElapsedTime(_startTimestamp, timestamp).Ticks / TimeSpan.TicksPerMicrosecond;
         _session.Events.Add(new SessionEvent(Math.Max(0, microseconds), name, value));
+    }
+
+    /// <summary>
+    /// Adds an event from VRChat's log, at the log's own time (whole seconds). A line written just before
+    /// the recording started arrives after the start's values were taken, so it goes at time 0.
+    /// </summary>
+    public void AddLogEvent(string name, string value, DateTime logTime)
+    {
+        if (!IsRecording || _stopping is not null || LogMicroseconds(logTime) is not { } microseconds) return;
+        _session.Events.Add(new SessionEvent(microseconds, name, value));
+    }
+
+    /// <summary>Saves the boxing world's punch counts for one of the user's matches (D38).</summary>
+    public void AddWorldPunches(DateTime logTime, IReadOnlyDictionary<string, int> counts)
+    {
+        if (!IsRecording || _stopping is not null || LogMicroseconds(logTime) is not { } microseconds) return;
+        _session.WorldPunches.Add(new WorldPunchCounts(microseconds, new Dictionary<string, int>(counts)));
+    }
+
+    /// <summary>The log's time on the recording's clock, or null if the line is from before the recording.</summary>
+    private long? LogMicroseconds(DateTime logTime)
+    {
+        TimeSpan sinceStart = new DateTimeOffset(logTime, _session.StartedAt.Offset) - _session.StartedAt;
+        if (sinceStart < -LogLinesLate) return null;
+        return Math.Max(0, sinceStart.Ticks / TimeSpan.TicksPerMicrosecond);
     }
 
     /// <summary>Stops recording and saves everything.</summary>

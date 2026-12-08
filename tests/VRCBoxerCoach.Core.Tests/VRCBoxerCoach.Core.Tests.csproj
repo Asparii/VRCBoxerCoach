@@ -16,6 +16,11 @@
     <ProjectReference Include="..\..\src\VRCBoxerCoach.Core\VRCBoxerCoach.Core.csproj" />
   </ItemGroup>
 
+  <!-- Clips of the owner's real recordings (D45), see tests/fixtures/README.md. -->
+  <ItemGroup>
+    <None Include="..\fixtures\**\*" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The "mtp-off" xUnit variant runs under the classic `dotnet test` that CI uses. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />

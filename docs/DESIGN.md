@@ -323,6 +323,14 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - **How the app does it (D40):** after the session, from the recording itself. It finds which tracker is the hip, feet, chest, knees or elbows from where they sit while the user stands: their height under the headset, and left or right of it.
   - A calibration inside the recording (OSC `TrackingType` going 2 → 4, 5 or 6 without an avatar change, U1) starts a new setup, worked out again from the poses just after it.
   - Why not only VRChat's calibration moment: with automatic recording, people usually calibrate when they arrive and box later, so most recordings don't contain it. This way also works with OSC off.
+  - **The rules (M4):**
+    - Standing means the headset and every tracker slower than 0.15 m/s for 1 s, with the headset at least 90% as high as usual (its 95th percentile in the recording). The middle of the first such second gives the body parts. After a calibration inside the recording, the search starts 5 s before it, because the user stands still in VRChat's calibration pose just before.
+    - By height as a share of the headset's: under 20% a foot, under 42% a knee, under 70% the hips and under 92% the chest. A tracker between the knees and the chest more than 20 cm left or right of the headset is an elbow. Left and right are as the headset faces.
+    - If two trackers land on one body part, the one nearer the middle of its height band keeps it, and the other is "not worked out".
+    - A tracker that isn't worked out isn't in the body model. Without a still moment, none are, and the Status tab says so.
+    - The Status tab's **Trackers** line shows the result after each recording, for example "Hips, left foot, right foot." It also shows what changed after a calibration inside the recording.
+    - **Checked** on the owner's seven recordings with trackers, at every calibration in them (27 in all): each time they came out as left foot, right foot and hips. In the five recordings with a parity report, that's the bone the parity check found for each tracker.
+    - The code is in `VRCBoxerCoach.Core/Body/Calibration.cs`.
   - **Offsets:** the body model uses each tracker's own pose (D44). VRChat's offset from tracker to bone depends on the avatar and changes at each calibration (U2), and the app can't know the avatar's bones. Within a setup the offset is fixed, so rotations, speeds and timing are exact; distances between body parts can be a few centimetres off.
 - **Scale:**
   - *s* = the avatar's eye height (`/avatar/eyeheight`) ÷ the player's eye height, and VRChat's head is the headset's position times *s* (U4, verified).
@@ -462,6 +470,10 @@ One continuous recording, containing rounds.
 1. Load.
 2. Clean (lost tracking, glitches).
 3. Build the body frame: origin at the pelvis or under the headset, facing forward, up = vertical.
+   - **Built in M4** (`VRCBoxerCoach.Core/Body/BodyModel.cs`, D44): the origin is the hips tracker, or the floor under the headset without one, and up is vertical.
+   - The facing comes from the hips tracker turned to line up with the headset: the average difference between them while the user stands still (a single moment is off whenever the head looks aside). Without a hips tracker, it's the headset's facing.
+   - The points are the headset, the controllers, and each tracker with its body part. Positions are real-world: the avatar's scale isn't applied.
+   - **Known limit:** standing still in a boxing stance turns the hips away from the head, so the facing can be 10–30° off. In the owner's recordings the offset came out between 26° and 43° in most setups, but 46° and 66° in two. M5 may refine it, for example from the feet.
 4. Apply calibration and scale (§8).
 5. Detect stance (orthodox or southpaw; the user can override).
 6. Split into rounds and active periods.
@@ -653,6 +665,7 @@ The full detail is in `docs/RELEASING.md`. This is a summary.
   - recording-format round trips, including reading older versions.
 - **Recorded test files:**
   - Short real sessions recorded by the owner, stored in `tests/fixtures/`, each under 5 MB. Avatar and world IDs in them are replaced with placeholders (D45).
+  - The first two (M4) are clips of the parity session's Part 3: shadowboxing, and everyday movement that isn't boxing (`tests/fixtures/README.md`). Tests check the rounds, the live boxing check, the trackers' body parts and the body frame on them.
   - Saved expected outputs ("golden" files) catch regressions.
   - Record clear examples of each technique: good jab, dropped guard, slip, pivot, and so on. The parity session (§7.4) records the first set, each done well and then with a common mistake.
 - **Parity:** the M2 report. Re-run it whenever calibration or scale code changes.

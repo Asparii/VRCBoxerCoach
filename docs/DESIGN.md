@@ -329,6 +329,11 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - The player's eye height depends only on VRChat's Player Height setting: about 0.9525 × Player Height − 21 mm, measured at 160, 180 and 200 cm (`docs/parity-report.md`).
   - The user enters their Player Height in Settings, copied from VRChat. Only Player Height mode is supported, not arm span (D36).
   - Without a Player Height, or without OSC's avatar eye height, there's no *s*, and only real-world values are shown.
+  - **How the app does it (M4):** after each recording, *s* is worked out for each stretch with one avatar eye height (one per avatar, plus a few seconds while a new avatar loads). The recording summary on the Status tab shows it, for example "Avatar scale 0.95, then 0.50." Stretches under 10 s are left out there. M5 saves it in `analysis.json` (D41) and uses it.
+  - **Player Height setting:** in centimetres, from 100 to 250, empty by default (D42). An impossible value in settings.json is treated as empty.
+  - VRChat doesn't tell the app the Player Height, so a change of it during a session isn't seen.
+  - **The code** is in `VRCBoxerCoach.Core/Sessions/AvatarScale.cs`.
+  - **Checked against the parity check** on the owner's four parity recordings, with Player Height 190 cm (their usual, by the line above): every setup at that height comes out within 0.0002 of the measured *s*, for avatar eye heights from 0.712 to 1.700 m.
 - **Speeds and distances:**
   - Show the **real-world** value. Optionally also show the in-world value (real × *s*), which is what an in-world speed meter would display.
   - Body-relative metrics (normalised by the user's height and arm span) don't change with scale.

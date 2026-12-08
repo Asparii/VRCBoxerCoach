@@ -76,6 +76,27 @@ public sealed class SettingsFileTests : IDisposable
     }
 
     [Fact]
+    public async Task Save_then_load_keeps_the_player_height()
+    {
+        await SettingsFile.SaveAsync(SettingsPath, new AppSettings { PlayerHeightCm = 185.5 });
+
+        Assert.Equal(185.5, (await SettingsFile.LoadAsync(SettingsPath))?.PlayerHeightCm);
+    }
+
+    [Theory]
+    [InlineData("""{ }""")]
+    [InlineData("""{ "playerHeightCm": null }""")]
+    [InlineData("""{ "playerHeightCm": 1.85 }""")]
+    [InlineData("""{ "playerHeightCm": 18500 }""")]
+    public async Task A_missing_or_impossible_player_height_loads_as_none(string json)
+    {
+        Directory.CreateDirectory(_folder);
+        await File.WriteAllTextAsync(SettingsPath, json, TestContext.Current.CancellationToken);
+
+        Assert.Null((await SettingsFile.LoadAsync(SettingsPath))?.PlayerHeightCm);
+    }
+
+    [Fact]
     public async Task Load_throws_when_the_file_is_damaged()
     {
         Directory.CreateDirectory(_folder);

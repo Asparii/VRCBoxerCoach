@@ -13,4 +13,7 @@ public sealed class AppSettings
 
     /// <summary>Record by itself in any world, not just the boxing world (D42).</summary>
     public bool RecordInAnyWorld { get; set; }
+
+    /// <summary>VRChat's Player Height setting in centimetres, copied by the user, or null (D36, D42). For the avatar's scale (DESIGN.md §8).</summary>
+    public double? PlayerHeightCm { get; set; }
 }

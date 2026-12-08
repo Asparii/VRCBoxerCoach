@@ -22,7 +22,7 @@ public static class ParityReport
         Line($"- Recording: {session.StartedAt:yyyy-MM-dd HH:mm:ss}, {Clock(length.TotalSeconds)} long.");
         if (result.Lines > 0)
         {
-            Line($"- Parity lines: {result.Lines:N0}, from {Clock(result.FirstSeconds)} to {Clock(result.LastSeconds)}. VRChat ran at {result.FramesPerSecond:0} fps, with {result.Gaps} pauses over 0.1 s (such as loading an avatar).");
+            Line($"- Parity lines: {result.Lines:N0}, from {Clock(result.FirstSeconds)} to {Clock(result.LastSeconds)}. VRChat ran at {result.FramesPerSecond:0} fps, with {Count(result.Gaps, "pause", "pauses")} over 0.1 s (such as loading an avatar).");
             if (result.OtherLines > 0)
                 Line($"- VRChat restarted during the recording, so {result.OtherLines:N0} lines from its other run were left out.");
             Line($"- Bones this avatar doesn't have: {(result.MissingPoints.Count == 0 ? "none" : string.Join(", ", result.MissingPoints.Select(Describe)))}.");
@@ -49,12 +49,12 @@ public static class ParityReport
         if (result.Markers.Count == 0)
             Line($"None found.");
         else
-            Line($"{result.Markers.Count} markers, at {string.Join(", ", result.Markers.Select(Clock))}.");
+            Line($"{Count(result.Markers.Count, "marker", "markers")}, at {string.Join(", ", result.Markers.Select(Clock))}.");
         Line($"");
 
         Line($"## Setups");
         Line($"");
-        Line($"A setup is a stretch with one scale and no avatar change or calibration. VRChat's head is the headset's position times the scale *s*. \"Eye height ÷ s\" is the eye height VRChat uses for the player (U4).");
+        Line($"A setup is a stretch with one scale and no avatar change or calibration; the seconds around each change are left out. VRChat's head is the headset's position times the scale *s*. \"Eye height ÷ s\" is the eye height VRChat uses for the player (U4). That holds when VRChat measures by Player Height; measuring by arm span also lifts the play area, which shows up here as a large head error.");
         Line($"");
         Line($"| Setup | Time | Avatar | Scale s | Avatar eye height (OSC) | Eye height ÷ s | Head error, median / 95% |");
         Line($"|---|---|---|---|---|---|---|");
@@ -136,6 +136,9 @@ public static class ParityReport
         Vector3 axis = Vector3.Normalize(new Vector3(q.X, q.Y, q.Z));
         return FormattableString.Invariant($"{degrees:0}° about ({axis.X:0.00}, {axis.Y:0.00}, {axis.Z:0.00})");
     }
+
+    private static string Count(int count, string one, string many) =>
+        count == 1 ? $"1 {one}" : string.Create(CultureInfo.InvariantCulture, $"{count:N0} {many}");
 
     private static string Clock(double seconds)
     {

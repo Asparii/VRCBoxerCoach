@@ -11,14 +11,12 @@
 ## Status
 
 - **Current milestone:** M2 (parity world and report) — in progress. The plan has three PRs:
-  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34) with the v2 script. U5 is verified. Part 1 of the parity session was recorded on 2026-12-08 without markers; it's kept, and Part 1 is being redone with the revised script (D35). Waiting for the owner's session;
-  2. the parity check in the app (D31, D32): built. After each recording that has parity lines, the app saves `parity-log.txt` and `parity-report.md` in the session folder. Tested on the first Part 1 recording;
-  3. `docs/parity-report.md` from the owner's VR session.
-- **Releases:** Main is on `v1.1.0`, Beta on `v1.1.1-beta.1` (1 beta since Main; promote by the 9th, RELEASING.md).
-- **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`.
-- **Still to check:**
-  - the next beta update is the first installed by the 64-bit `Update.exe`: **Check now**, then **Restart now**, should still work;
-  - the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
+  1. the parity world script and setup notes (`tools/parity-world/`): merged, and the world is uploaded privately (D34) with the v2 script. U5 is verified. The owner recorded Parts 1–3 of the parity session on 2026-12-08 (D35); Part 4, the M3 round test, isn't in yet;
+  2. the parity check in the app (D31, D32): built. After each recording that has parity lines, the app saves `parity-log.txt` and `parity-report.md` in the session folder. It worked on its own in Part 3 (`v1.2.0-beta.1`). After the session it leaves out the seconds around calibrations, and a one-second scale blip no longer splits a setup;
+  3. `docs/parity-report.md`: written from the owner's session. U1, U4 (Player Height mode) and U7 are verified, U2 for the owner's trackers, and U3 is measured. Waiting for the owner to accept it, which finishes M2.
+- **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.1` (2 betas since Main; promote by the 9th, RELEASING.md).
+- **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`, and then updated to `v1.2.0-beta.1`, the first update installed by the 64-bit `Update.exe`.
+- **Still to check:** the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
 - **Last updated:** 2026-12-08.
@@ -220,7 +218,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - On the owner's wireless headset the frame counter goes up once per **VRChat frame**, not once per display refresh: about 38 times a second while VRChat ran at 38 fps on a 120 Hz display. So a recording holds one sample per VRChat frame, and its size depends on VRChat's frame rate.
   - The frame counter can **jump backwards.** It happened once on the owner's PC: the headset's display or stream reset, and no new frames came for about 2.6 seconds. Capture carries on, but `missedFrames` can't count across a jump. Readers must not assume the counter only goes up; use the frame times.
   - Record **unpredicted** poses (prediction time 0) with timestamps.
-  - Whether VRChat uses predicted poses is [VERIFY] (U7). The difference is 1–2 frames.
+  - VRChat uses predicted poses: on the owner's wireless headset its head is about 40 ms ahead of the app's unpredicted poses (U7, `docs/parity-report.md`). The parity check measures this and allows for it.
 - **Per device, per frame:**
   - position;
   - rotation (as a quaternion);
@@ -296,7 +294,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   1. While recording, the log watcher copies the parity lines into the session folder (D32, §7.3).
   2. Line up the clocks. The log's clock has whole seconds only, but every line narrows down when VRChat's frame clock started; on the owner's PC that pins it to about 1 ms.
   3. Find the latency: shift VRChat's frames in time until its head best matches the headset times the scale. Head movement gives a first answer, and positions the final one.
-  4. Find the scale. Relative to its play area (`Origin`), VRChat's head is exactly the headset's position times *s*, with no extra offset or turn (to about 1 mm in the first Part 1, 2026-12-08). The recording is split into **setups** at every avatar change and calibration (OSC events) and every change of *s*, and *s* is measured for each.
+  4. Find the scale. Relative to its play area (`Origin`), VRChat's head is exactly the headset's position times *s*, with no extra offset or turn, to about 1 mm (U4). The recording is split into **setups** at every avatar change and calibration (OSC events) and every change of *s* of 0.5% that lasts 2 seconds, and *s* is measured for each. The seconds around each OSC event, from 2 s before to 3 s after, are left out, because the avatar's hands can be far off the controllers then. VRChat's arm-span mode also lifts the play area, which the check doesn't model (D36); it shows as a large head error.
 - **The parity check reports**, for each setup:
   - the scale factor *s*, the avatar's eye height (OSC) and the eye height VRChat uses for the player: avatar eye height ÷ *s* (U4);
   - the offset from each controller to VRChat's hand tracking point and hand bone (U3);
@@ -321,9 +319,9 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - **Primary method:** when OSC `TrackingType` changes to full body, take the poses from that moment and copy the assignment and offsets ([VERIFY] U1, U2).
   - **Fallback:** O7.
 - **Scale:**
-  - *s* depends on the avatar's eye height (`/avatar/eyeheight`), the user's VRChat Player Height setting, and VRChat's measurement mode (height or arm span).
-  - The user enters their Player Height and measurement mode in Settings, copied from VRChat.
-  - The exact formula is [VERIFY] (U4) via the parity world.
+  - *s* = the avatar's eye height (`/avatar/eyeheight`) ÷ the player's eye height, and VRChat's head is the headset's position times *s* (U4, verified).
+  - The player's eye height depends only on VRChat's Player Height setting: about 0.9525 × Player Height − 21 mm, measured at 160, 180 and 200 cm (`docs/parity-report.md`).
+  - The user enters their Player Height in Settings, copied from VRChat. Only Player Height mode is supported, not arm span (D36).
 - **Speeds and distances:**
   - Show the **real-world** value. Optionally also show the in-world value (real × *s*), which is what an in-world speed meter would display.
   - Body-relative metrics (normalised by the user's height and arm span) don't change with scale.
@@ -489,7 +487,7 @@ Shoulder roll and spine lean are estimated by VRChat's body-fitting unless a che
 | Status (home) | Shows the state of SteamVR, VRChat, OSC and the current world, plus recording state and Start/Stop buttons. A clear message when something's missing (e.g. "Turn on OSC in VRChat"). |
 | Sessions | List with date, duration, rounds, size and a pin toggle. |
 | Session review | Summary, rounds, charts, a timeline of flagged moments, a per-punch table, and the top 3 focus areas. |
-| Settings | Update channel; units (metric by default, imperial option); VRChat Player Height and measurement mode; stance; boxing worlds list; auto-record on/off; storage cap; debug-data opt-in; rule thresholds (advanced). |
+| Settings | Update channel; units (metric by default, imperial option); VRChat Player Height; stance; boxing worlds list; auto-record on/off; storage cap; debug-data opt-in; rule thresholds (advanced). |
 | First run | Welcome, how to turn on OSC, debug-data consent (§13), channel choice. |
 
 - **Charts:** use a GPL-compatible charting library (O5).
@@ -736,13 +734,13 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 
 | ID | Claim to check | How | When |
 |---|---|---|---|
-| U1 | OSC `TrackingType` changes to its full-body value when the user calibrates (record its values) | Watch OSC while calibrating in VRChat | M1/M2 |
-| U2 | VRChat assigns trackers to body parts by position at calibration, within its calibration range | Parity world | M2 |
-| U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 |
-| U4 | Scale formula in height mode and arm-span mode | Parity world | M2 |
+| U1 | OSC `TrackingType` changes to its full-body value when the user calibrates (record its values) | Watch OSC while calibrating in VRChat | M2 — **verified**, see below |
+| U2 | VRChat assigns trackers to body parts by position at calibration, within its calibration range | Parity world | M2 — **verified** for the owner's trackers, see below |
+| U3 | Offset from each controller model to VRChat's hand bone | Parity world | M2 — **measured**, see below |
+| U4 | Scale formula in height mode and arm-span mode | Parity world | M2 — **verified** for height mode, see below |
 | U5 | Udon `Debug.Log` reaches `output_log` without `--enable-udon-debug-logging` | Join the uploaded parity world from Steam without the flag, and look for its lines in the log (`tools/parity-world/README.md`) | M2 — **verified**, see below |
 | U6 | VRChat sends OSC output to several OSCQuery apps at once | Run VRCBoxerCoach alongside another OSC app | M1 — **verified**, see below |
-| U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 |
+| U7 | Whether VRChat uses predicted or unpredicted poses (timing offset) | Parity world, timing alignment | M2 — **verified**, see below |
 | U8 | A background SteamVR app can read compositor frame timing | Prototype | M1 — **verified**, see below |
 | U9 | The exact log line format for world joins | Read a real log | M1 — **verified**, see below |
 | U10 | Real recording size per hour | Measure | M1 — **measured**, see below |
@@ -772,9 +770,13 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 - That's about **100 MB per hour at 90 frames a second**, 140 MB at 120 and 165 MB at 144. The real sessions ran at 68–76 frames a second, so they came to 77–87 MB per hour.
 - 11 devices at 120 Hz would be about 240 MB per hour. That's close to the 260 MB estimate in §9.5, because compression saves so little.
 
-**U7 — first look in M2, not yet verified** (the first Part 1, 2026-12-08, `v1.1.1-beta.1`): VRChat's head matched the headset pose the app had recorded about 76 ms earlier. That recording's `startedAt` may be early (§9.4), which would make the number too high, so the redone session decides U7.
+**M2 parity session** (the owner's PC, 2026-12-08, `v1.1.1-beta.1` and `v1.2.0-beta.1`). The details and numbers are in `docs/parity-report.md`.
 
-**U1 — first look in M1, not yet verified** (`v1.1.0-beta.6`): `TrackingType` was 6 (full body). Each avatar load, including the reload after joining a world, dipped it to 2 for 0.05–0.16 s and then back to 6. Once, with no avatar load, it did the same, most likely during the owner's recalibration. M2 confirms this with a deliberate calibration test.
+- **U1 — verified:** every calibration sent `TrackingType` 2 and then 6 (full body) within 0.1 s, and so did every avatar load, along with `/avatar/change`. With the hip tracker off it was 5, and with a foot tracker off 4; it went back to 6 by itself.
+- **U2 — verified for the owner's trackers:** in every setup each tracker turned with exactly one bone (left foot, right foot or hips). The tracker-to-bone offsets change at each calibration, by up to 7 cm at the same scale. Assignment by position wasn't tested.
+- **U3 — measured:** VRChat's hand tracking point is 0, −15, −100 mm from the owner's controllers, turned 90°, in every setup. The hand bone is placed by IK and moves by a few centimetres.
+- **U4 — verified for Player Height mode:** *s* = avatar eye height ÷ the player's eye height, which is about 0.9525 × Player Height − 21 mm (§8). Arm-span mode scales the play area differently and lifts it; it isn't modelled (D36).
+- **U7 — verified:** VRChat uses predicted poses. In the one recording with an exact `startedAt` (`v1.2.0-beta.1`), its head was 41 ms ahead of the app's unpredicted poses. The earlier recordings' `startedAt` was off by up to about 0.1 s (§9.4), so their numbers aren't used.
 
 **U8 — verified in M1** (a prototype on the owner's PC, with SteamVR and VRChat running):
 
@@ -858,6 +860,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D33 | PRs into `beta` are merged, with a merge commit, as soon as CI's `test` check passes and nothing in them waits on a decision. GitHub's auto-merge does the merge, and the `beta` rule requires `test` (RELEASING.md). Merges into `main`, and changes to the release pipeline, still wait for the owner's go-ahead | Owner's choice: betas ship without waiting, and the owner tests them afterwards. Main still needs the owner. |
 | D34 | The parity world is uploaded privately (not published) and joined from Steam in an Invite instance. Build & Test stays an alternative | Owner's choice: the same path as a normal VRChat session, and the first visit answers U5. |
 | D35 | The parity data is gathered in one scripted VR session (`tools/parity-world/README.md`): parity checks, scale setups (three fixed Player Heights, arm span and a resized avatar), labelled technique examples, shadowboxing rounds and the M3 round test. A hands-up marker comes before each step and each half of a technique drill, and each part is its own recording. The parity world also logs the shoulders, neck and upper chest (format v2) | Owner's choice: gather as much as possible at once instead of repeating VR tests. VRChat estimates the shoulders, so the report needs them. Revised after the first Part 1: fixed Player Heights give known values to fit U4, and a resized avatar matches the boxing world, where the same avatar reported a different eye height. |
+| D36 | Only VRChat's Player Height mode is supported. Arm-span mode isn't modelled, and Settings asks only for the Player Height | Owner's choice: the boxing world only allows Player Height mode, and arm-span mode lifts the play area by an amount that isn't understood yet (U4). |
 
 ---
 

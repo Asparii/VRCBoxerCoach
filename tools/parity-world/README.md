@@ -156,13 +156,14 @@ Click **Start recording**.
 
 Click **Stop recording**.
 
-### Part 4: round test (M3, optional, about 15 minutes)
+### Part 4: round test as a non-owner (M3, about 15 minutes)
 
-This is DESIGN.md Appendix A, done in the same session.
+This is DESIGN.md Appendix A. The desktop round test (2026-12-08) showed that a ring's owner gets no round lines in the log. VRChat gives the rings to the first player in an instance, so this test needs another player who is in the instance before you.
 
-31. Go to the boxing world in a private (**Invite**) instance and click **Start recording**. Set the match to 2 rounds of 1 minute, with 30 seconds of rest. Do ✋ just before you press start, so no clock times are needed. Box the rounds, and rest during the rests.
-32. Quit VRChat, then click **Stop recording**.
-33. **With the launch option:** not needed any more. The boxing world's match lines appear without it (DESIGN.md Appendix A).
+31. Join the boxing world in an instance that another player opened and is still in, such as a friend's. Ask them to set up the match and press the ring's buttons, because pressing them yourself may make the ring yours. The match: 2 rounds of 1 minute, with 30 seconds of rest. Note the mode (casual or USA).
+32. **In VR:** click **Start recording**, and do ✋ just before the match starts, so no clock times are needed. **On desktop:** write down the clock time of the start, each round's end and the end of the match.
+33. Box the rounds, and rest during the rests.
+34. Quit VRChat. If you recorded, click **Stop recording**.
 
 ### Afterwards
 

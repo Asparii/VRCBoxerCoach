@@ -10,7 +10,7 @@
 
 ## Status
 
-- **Current milestone:** M3 (world round-event investigation, Appendix A) — started 2026-12-08. First look: the boxing world logs each ring's match state by itself, without any launch option. Next, one recorded match with known settings (Part 4 of the parity session) to confirm what the lines mean; then O8 goes to the owner.
+- **Current milestone:** M3 (world round-event investigation, Appendix A) — started 2026-12-08. The boxing world logs each ring's match state by itself, without any launch option. The desktop round test showed that the ring's owner (by default the first player in the instance) gets no round lines, only the end of the match. O8 (how to use the lines) is with the owner. One match as a non-owner is still to check (Part 4 of `tools/parity-world/README.md`).
 - **M2 — done** (2026-12-08). The parity world is uploaded privately (D34), and the app checks parity after each recording made there (D31, D32). The owner's parity session (D35) answered U1–U4 and U7 for their setup, and the owner accepted `docs/parity-report.md`.
 - **Releases:** Main is on `v1.1.0`, Beta on `v1.2.0-beta.2` (3 betas since Main; promote by the 9th, RELEASING.md).
 - **Since M1:** a **Check now** button for updates (D28); CI builds Main's delta update from the previous Main release; Velopack's 64-bit `Update.exe` and launcher are packaged. The owner tested the update to `v1.1.1-beta.1`, and then updated to `v1.2.0-beta.1`, the first update installed by the 64-bit `Update.exe`.
@@ -271,7 +271,7 @@ Cross-cutting: Updater (Velopack) · Storage manager (cap, pinning) · Debug dat
   - VRChat often closes without writing `OnLeftRoom`, so the log's world is only used while VRChat is running in VR (§7.1).
   - The Status tab shows "Boxing world", "Another world" or "Not in a world". (The boxing world's display name is O2.)
   - The code is in `VRCBoxerCoach.Core/VRChat/` (reader) and `VRCBoxerCoach/VRChat/` (file watcher).
-- **Round events:** the boxing world logs each ring's match state by itself (M3 first look, Appendix A). What the lines mean is still [VERIFY], and whether to use them is O8.
+- **Round events:** the boxing world logs each ring's match state by itself (M3, Appendix A). Only players who don't own the ring see its rounds and rests; its owner sees only the corners getting ready and the end of the match. Some of what the lines mean is still [VERIFY], and whether to use them is O8.
 - **Privacy:** the log contains other players' names.
   - Pull out only the specific facts needed (world ID, round event).
   - Never store, display or send raw log lines.
@@ -812,7 +812,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | O5 | Charting library for WPF | Must be GPL-compatible and light. |
 | O6 | Idle timeout before automatic recording stops | Propose a value with reasoning. |
 | O7 | Calibration fallback if the `TrackingType` trigger doesn't work | E.g. a desktop "Calibrate" button, or detecting the calibration pose. |
-| O8 | Use of world round events | After M3. |
+| O8 | Use of world round events | M3 found them, but only for players who don't own the ring (Appendix A). With the owner. |
 | O9 | GlitchTip DSN / URL | From the owner's server setup. |
 | O10 | Sign-off on the default rule set | Owner reviews before testers get M5. |
 | O11 | Support for Quest body tracking | Not selected for v1. |
@@ -917,11 +917,35 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
   - `[RingState] stage=<name> … ring=<n> … started=<bool> … result=<bool> … redPlayer=<n> bluePlayer=<n> local=<n> …`: the same state at each step, with the players' numeric IDs in that instance. `local` is the user's own, so it shows which ring and corner they're in;
   - `[NpcMatch] … ring=<n> … phase=<n> result=<n>`: matches against the computer;
   - `[RingDown]`: knockdowns and the count;
-  - an untagged `t.name: RoundStart,…` line, about 3 s before a match starts.
+  - an untagged `t.name: RoundStart,…` line, about 3 s before a match starts. (The round test below shows it comes when a player takes the gloves at a corner, not at the start.)
 - `state` looks like a set of flags. This is a guess from timings, not yet checked against known settings:
-  - 16: red ready; 32: blue ready; 64: the match is running; 128: it has a result;
+  - 16 and 32: the corners are ready (which is which: see the round test below); 64: the match is running; 128: it has a result;
   - 256: on for about 20–30 s between stretches of 2–3 minutes, so probably the rest between rounds;
   - the bits above 2048 change between matches, so probably the match settings.
 - There are 4 rings, and other players' matches are logged too, so only the ring with the user's `local` ID counts.
 - Some of the world's other lines include player names (one about match wins and losses). The app must take only these tags' numeric fields, checked as strictly as the parity lines (D32).
-- **Still needed:** one recorded match with known settings: 2 rounds of 1 minute with 30 seconds of rest, with ✋ before pressing start (Part 4 in `tools/parity-world/README.md`). The run with the launch option isn't needed, because the lines appear without it.
+- **Still needed:** one match with known settings. The run with the launch option isn't needed, because the lines appear without it. (Done as the desktop round test below.)
+
+**Desktop round test** (2026-12-08, 23:16–23:21). The owner boxed one match on desktop, in ring 1's blue corner, in USA mode: 2 rounds of 2 minutes with 30 s of rest. They noted the start at 23:16:23, the end of round 1 at 23:18:24 and the end of the match at 23:20:58. They were the first player in the instance, and the log shows them as the ring's owner (`owner=True`).
+
+- **Nothing is logged during the match for the ring's owner.** There's no `STATE RECEIVED` line at all, and no line from the world at the start, at the end of round 1 or at the end of the rest.
+  - In the earlier visit, all 250 `STATE RECEIVED` lines were for rings someone else owned (`owner=False`). So probably only players who don't own a ring get its state changes. [VERIFY]
+- **What the owner does see:**
+  - each corner getting ready: `[RingState] stage=legacy-ready-applied … side=<red|blue>`, at 23:15:56 and 23:16:12;
+  - the end of the match: `[RingState] stage=end-button-visibility … result=True`, at 23:20:55, 3 s before the noted time;
+  - the reset, at 23:21:20.
+- **Timing:** counting back from 23:20:55 with 2-minute rounds and a 30 s rest puts the start at 23:16:25 and round 1's end at 23:18:25, within 2 s of the notes.
+  - The match started 11–13 s after both corners were ready. In the earlier visit a ring started 3 s after, so the start can't be worked out from the ready lines.
+- **Other lines, not usable for rounds:**
+  - `[RingMovement] stage=match-speed-applied`: the player's movement speed (`run=` 0.7, 0.3 or 0). It changes several times a second, and also after the match.
+  - The untagged `OwnerDamage:<n>` lines stop at the bell (the last one at 23:18:24) and stay off through the rest. But they're also off for the first and last 30 s of round 2, so they follow the boxing, not the rounds.
+  - `t.name: RoundStart,…` comes when a player takes the gloves at a corner (23:15:57 and 23:16:12), so it marks getting ready, not the start.
+- **Flags, now that one setting is known:**
+  - 1: set when the ring starts up.
+  - 8: USA mode. Pressing the mode button (`[ModeChange] SEND SetUSAMode`) changed 2049 to 2057. 2 and 4 are probably the other modes.
+  - A `[RingState]` line shows the state from before that line's own change. The end line shows 2169 (running, no result) with `result=True`, and the reset line shows 2297 (with the result). So when the second corner gets ready, its line shows only the first corner's flag: **32 is red ready and 16 is blue ready**. The first look had them the other way round.
+  - Other players' matches in the earlier visit rested 21 s with mode bit 2 (4 matches), and 31 s with 4 (1 match) and with 8 (2 matches). The owner says USA rests are 30 s and casual ones 15 s. 8 fits USA, but no 15 s rest has been seen yet. [VERIFY]
+  - 2048 went with 2-minute rounds (this test, and other rings' first rounds of 120 s). 4096, alone or with 8192, went with 3-minute rounds (180–214 s). Some first rounds ran up to 34 s over the set time; why isn't known.
+- **What it means:** the world's lines show rounds and rests only to players who don't own the ring. A ring's owner sees when the corners are ready and when the match ends, and nothing in between.
+  - By default VRChat gives a world's objects to the first player in an instance, as here. So a user who boxes in their own instance probably gets no round lines, and activity detection (§9.3) has to find those rounds. How to use the world's lines is O8.
+- **Still to check:** one match where the user isn't the ring's owner, to confirm they see their own rounds (Part 4 in `tools/parity-world/README.md`).

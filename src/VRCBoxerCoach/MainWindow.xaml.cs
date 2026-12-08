@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using Velopack;
 using VRCBoxerCoach.Core.Parity;
 using VRCBoxerCoach.Core.Recording;
+using VRCBoxerCoach.Core.Sessions;
 using VRCBoxerCoach.Core.Settings;
 using VRCBoxerCoach.Core.Tracking;
 using VRCBoxerCoach.Core.Updates;
@@ -32,11 +33,17 @@ public partial class MainWindow : Window
     private readonly VRChatOsc _osc = new();
     private readonly VRChatOscState _oscState = new();
     private readonly BoxingWorldState _boxingWorld = new();
+    private readonly BoxingActivity _activity = new();
+    private readonly AutoRecording _autoRecording = new();
     private readonly CancellationTokenSource _closing = new();
     // Twice a second: often enough for the recording timer, light while recording (DESIGN.md §6).
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    // Ten times a second, and only while automatic recording needs it (DESIGN.md §9.1).
+    private readonly DispatcherTimer _activityTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
     private AppSettings _settings = new();
     private bool _ready;
+    private bool _starting;
+    private bool _showingSettings;
     private bool _checking;
     private bool _updateReady;
     private bool _ticking;
@@ -56,6 +63,7 @@ public partial class MainWindow : Window
     {
         _statusTimer.Tick += StatusTimer_Tick;
         _statusTimer.Start();
+        _activityTimer.Tick += ActivityTimer_Tick;
         _ = _vrchatLog.RunAsync(_closing.Token);
         _ = _osc.RunAsync(_closing.Token);
         _steamVR.Update();
@@ -73,11 +81,14 @@ public partial class MainWindow : Window
             BetaChannelButton.IsEnabled = false;
             ChannelNote.Text = "Off in development builds.";
             UpdateText.Text = "Off in development builds.";
+            ShowRecordingSettings();
+            RecordingSettingsNote.Text = "Not saved in development builds.";
             return;
         }
 
         _settings = await LoadSettingsAsync();
         ShowChannel(_settings.UpdateChannel);
+        ShowRecordingSettings();
         _ready = true;
 
         await CheckForUpdatesAsync();
@@ -102,6 +113,7 @@ public partial class MainWindow : Window
     private void Window_Closed(object? sender, EventArgs e)
     {
         _statusTimer.Stop();
+        _activityTimer.Stop();
         _closing.Cancel();
         _steamVR.Dispose();
     }
@@ -126,11 +138,13 @@ public partial class MainWindow : Window
             }
             _recorder.UpdateFrameRate();
 
-            if (_recorder.Error is { } error) await StopRecordingAsync(error);
+            // After an error, don't start again by itself straight away.
+            if (_recorder.Error is { } error) await StopRecordingAsync(error, pause: true);
 
             if (changed) ShowSteamVR();
             ShowWorld();
             ShowOsc();
+            await RecordAutomaticallyAsync();
             ShowRecording();
         }
         finally
@@ -224,12 +238,56 @@ public partial class MainWindow : Window
         return text;
     }
 
+    private void ActivityTimer_Tick(object? sender, EventArgs e) =>
+        _activity.Add(Seconds(Stopwatch.GetTimestamp()), _steamVR.FastestHandSpeed());
+
+    private static double Seconds(long timestamp) => timestamp / (double)Stopwatch.Frequency;
+
+    private AutoRecordingInput AutoRecordingInput() => new(
+        _settings.AutomaticRecording,
+        _settings.RecordInAnyWorld,
+        _steamVR.IsVRChatRunning,
+        _worldId,
+        _recorder.IsRecording,
+        _activity.IsBoxing,
+        _activity.LastBoxingSeconds,
+        Seconds(Stopwatch.GetTimestamp()));
+
+    /// <summary>Starts and stops recording by itself, when the user boxes in the boxing world (DESIGN.md §9.1).</summary>
+    private async Task RecordAutomaticallyAsync()
+    {
+        AutoRecordingInput input = AutoRecordingInput();
+
+        // Check the controllers' speed only while it can start or stop a recording.
+        bool watch = _autoRecording.ShouldWatch(input);
+        if (watch && !_activityTimer.IsEnabled)
+        {
+            _activityTimer.Start();
+        }
+        else if (!watch && _activityTimer.IsEnabled)
+        {
+            _activityTimer.Stop();
+            _activity.Clear();
+        }
+
+        switch (_autoRecording.Decide(input))
+        {
+            case AutoRecordingAction.Start:
+                await StartRecordingAsync(automatic: true);
+                break;
+            case AutoRecordingAction.Stop:
+                await StopRecordingAsync(_autoRecording.StopReason);
+                break;
+        }
+    }
+
     private void ShowRecording()
     {
         bool recording = _recorder.IsRecording;
         RecordingText.Text = recording
-            ? $"Recording · {_recorder.Elapsed:h\\:mm\\:ss} · {FormatSize(_recorder.BytesWritten)}"
-            : $"{_recordingNote ?? "Not recording."} {_parityNote}".TrimEnd();
+            ? $"{(_autoRecording.IsAutomatic ? "Recording by itself" : "Recording")} · " +
+              $"{_recorder.Elapsed:h\\:mm\\:ss} · {FormatSize(_recorder.BytesWritten)}"
+            : $"{AutoRecordingStatus()}\n{_recordingNote} {_parityNote}".Trim();
         RecordButton.Content = recording ? "Stop recording" : "Start recording";
         RecordButton.IsEnabled = recording || _steamVR.Devices.Any(d => d.Kind == DeviceKind.Headset);
 
@@ -240,35 +298,63 @@ public partial class MainWindow : Window
         SwitchNowButton.IsEnabled = !recording;
     }
 
+    /// <summary>What automatic recording is doing, for the Status tab.</summary>
+    private string AutoRecordingStatus()
+    {
+        if (!_settings.AutomaticRecording) return "Not recording. Automatic recording is off in Settings.";
+        if (_autoRecording.IsPaused) return "Not recording. Recording starts by itself again once you've stopped boxing for 3 minutes, or in another world.";
+        if (_activityTimer.IsEnabled) return "Waiting for boxing. Recording starts by itself once you box.";
+        return _settings.RecordInAnyWorld
+            ? "Not recording. Recording starts by itself when you box in VRChat."
+            : "Not recording. Recording starts by itself when you box in the boxing world.";
+    }
+
     private async void RecordButton_Click(object sender, RoutedEventArgs e)
     {
         RecordButton.IsEnabled = false;
         if (_recorder.IsRecording)
         {
-            await StopRecordingAsync();
+            await StopRecordingAsync(pause: true);
         }
-        else if (_steamVR.System is { } system)
+        else
         {
-            try
-            {
-                _updateDownload?.Cancel(); // no update downloads while recording
-                await _recorder.StartAsync(
-                    system, _steamVR.Devices, _worldId, StartValues(), _updates.CurrentVersion ?? "development build");
-                _vrchatLog.StartCopyingParityLines(Path.Combine(_recorder.FolderPath!, ParityLog.FileName));
-                _recordingNote = null;
-                _parityNote = null;
-            }
-            catch (Exception ex)
-            {
-                _recordingNote = $"Couldn't start recording. {ex.Message}";
-            }
+            await StartRecordingAsync(automatic: false);
         }
         ShowRecording();
     }
 
-    private async Task StopRecordingAsync(string? reason = null)
+    private async Task StartRecordingAsync(bool automatic)
+    {
+        if (_recorder.IsRecording || _starting || _steamVR.System is not { } system) return;
+
+        _starting = true;
+        try
+        {
+            _updateDownload?.Cancel(); // no update downloads while recording
+            await _recorder.StartAsync(
+                system, _steamVR.Devices, _worldId, StartValues(), _updates.CurrentVersion ?? "development build");
+            _vrchatLog.StartCopyingParityLines(Path.Combine(_recorder.FolderPath!, ParityLog.FileName));
+            _autoRecording.Started(automatic, _worldId, Seconds(Stopwatch.GetTimestamp()));
+            _recordingNote = null;
+            _parityNote = null;
+        }
+        catch (Exception ex)
+        {
+            _recordingNote = $"Couldn't start recording. {ex.Message}";
+            // Don't try again by itself straight away.
+            _autoRecording.Stopped(pause: true, _worldId, Seconds(Stopwatch.GetTimestamp()));
+        }
+        finally
+        {
+            _starting = false;
+        }
+    }
+
+    /// <param name="pause">True for the Stop button: automatic recording then waits (D43).</param>
+    private async Task StopRecordingAsync(string? reason = null, bool pause = false)
     {
         if (!_recorder.IsRecording) return;
+        _autoRecording.Stopped(pause, _worldId, Seconds(Stopwatch.GetTimestamp()));
 
         try
         {
@@ -384,6 +470,36 @@ public partial class MainWindow : Window
         {
             // A damaged settings file is left alone. This run uses the installer's channel.
             return new AppSettings { UpdateChannel = _updates.InstalledChannel };
+        }
+    }
+
+    private void ShowRecordingSettings()
+    {
+        _showingSettings = true;
+        AutomaticRecordingBox.IsChecked = _settings.AutomaticRecording;
+        AnyWorldBox.IsChecked = _settings.RecordInAnyWorld;
+        AnyWorldBox.IsEnabled = _settings.AutomaticRecording;
+        _showingSettings = false;
+    }
+
+    private async void RecordingSetting_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_showingSettings) return;
+
+        _settings.AutomaticRecording = AutomaticRecordingBox.IsChecked == true;
+        _settings.RecordInAnyWorld = AnyWorldBox.IsChecked == true;
+        AnyWorldBox.IsEnabled = _settings.AutomaticRecording;
+        ShowRecording();
+        if (!_ready) return; // development builds don't save settings
+
+        try
+        {
+            await SettingsFile.SaveAsync(AppPaths.SettingsPath, _settings);
+            RecordingSettingsNote.Text = "Saved.";
+        }
+        catch (Exception ex)
+        {
+            RecordingSettingsNote.Text = $"Couldn't save the setting. {ex.Message}";
         }
     }
 

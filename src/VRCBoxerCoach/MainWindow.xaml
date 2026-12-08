@@ -91,6 +91,17 @@
                 <TextBlock x:Name="ChannelNote" TextWrapping="Wrap" Margin="0,12,0,0" />
                 <Button x:Name="SwitchNowButton" Content="Switch now" Visibility="Collapsed"
                         HorizontalAlignment="Left" Padding="12,4" Margin="0,8,0,0" Click="SwitchNow_Click" />
+
+                <TextBlock Text="Recording" FontWeight="SemiBold" Margin="0,24,0,8" />
+                <CheckBox x:Name="AutomaticRecordingBox" Margin="0,0,0,6"
+                          Content="Record by itself when I box"
+                          Checked="RecordingSetting_Changed" Unchecked="RecordingSetting_Changed" />
+                <CheckBox x:Name="AnyWorldBox"
+                          Content="Record in any world, not just the boxing world"
+                          Checked="RecordingSetting_Changed" Unchecked="RecordingSetting_Changed" />
+                <TextBlock TextWrapping="Wrap" Foreground="Gray" Margin="0,12,0,0"
+                           Text="Recording starts after a few seconds of boxing. It stops when you leave the world, close VRChat, or stop boxing for 3 minutes. The Start and Stop buttons on the Status tab always work." />
+                <TextBlock x:Name="RecordingSettingsNote" TextWrapping="Wrap" Margin="0,8,0,0" />
             </StackPanel>
         </TabItem>
     </TabControl>

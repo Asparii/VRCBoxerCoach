@@ -7,4 +7,10 @@ public sealed class AppSettings
 {
     /// <summary>"stable" (shown as Main) or "beta".</summary>
     public string UpdateChannel { get; set; } = Updates.UpdateChannel.Stable;
+
+    /// <summary>Record by itself when the user boxes (DESIGN.md §9.1, D42).</summary>
+    public bool AutomaticRecording { get; set; } = true;
+
+    /// <summary>Record by itself in any world, not just the boxing world (D42).</summary>
+    public bool RecordInAnyWorld { get; set; }
 }

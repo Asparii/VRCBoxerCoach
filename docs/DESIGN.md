@@ -18,7 +18,7 @@
 - **Still to check:** the next Main release should include a `…-stable-delta.nupkg`, with no "No previous stable release" warning in the publish job.
 - **M1 — done** (2026-12-05). The app records SteamVR poses with VRChat's world and OSC values and a performance summary. U6, U8, U9 and U13 are verified, U10 is measured, and the CPU budget is set (D27, §14). Released to Main as `v1.1.0`.
 - **M0 — done** (2026-12-05). The app installs, updates itself on Main and Beta, switches channel both ways, and has a **Restart now** button. Main is on `v1.0.0`, Beta on `v1.1.0-beta.1`. U12 is verified (§18).
-- **Last updated:** 2026-12-09.
+- **Last updated:** 2026-12-16.
 
 Update this section in the PR that finishes each milestone.
 
@@ -92,8 +92,12 @@ The app uses **the same pose data VRChat receives**, so its feedback never contr
 ### Later [LATER] — don't build in v1
 
 - **VR overlay** (recording status plus start/stop in the headset). First candidate after v1. The owner said: "if it complicates v1, do it later".
-- Live coaching cues during rounds. v1 is after-session only.
+- **Form feedback in the VR overlay (D46).** While the user boxes, the overlay shows their form as either:
+  - a 3D view of their form; or
+  - short text tips on what to fix, such as "Stop lowering your guard" or "Rotate on your punches".
+- Live coaching cues during rounds. v1 is after-session only. The overlay above is where they'd appear.
 - 3D replay of recordings.
+- **Sync with recording software (D46).** Line up the app's form visualisation with a video recording of the fight. Start with OBS: the app sends its visualisation to OBS through Spout (a Windows way for apps to share live video), so OBS records it in time with the fight. Other recording software comes later.
 - **Mode 2 (analysing another player's form): future idea only.** No design work and no hooks.
 - Code signing.
 
@@ -788,9 +792,10 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 ### After v1 [LATER], in suggested order
 
 1. VR overlay.
-2. Live cues.
+2. Live cues, with form feedback in the VR overlay: a 3D view or text tips (D46).
 3. 3D replay.
-4. Mode 2 (idea only).
+4. Sync with recording software, starting with OBS through Spout (D46).
+5. Mode 2 (idea only).
 
 ---
 
@@ -937,6 +942,7 @@ Each milestone is one or more PRs into `beta`. A milestone is done when its "Don
 | D43 | Manual override: a recording started with Start stops only with Stop, or when SteamVR or the app closes. After Stop ends an automatic recording, no new one starts until the user has been idle for the timeout or changed worlds | Owner's choice: the buttons always win, and a manual recording (such as a parity session) isn't cut short. |
 | D44 | The body model has tracked points only: headset, controllers, and each tracker with its body part, plus the body's position and facing. VRChat's estimated joints aren't modelled, and the parity check doesn't measure them | Owner's choice: no v1 metric needs them (§10.2), and R1 says not to coach on them. |
 | D45 | Short clips of the owner's recordings (under 5 MB each) go in `tests/fixtures/`, with avatar and world IDs replaced by placeholders | Owner's choice: CI tests activity and round detection on real movement (§15). |
+| D46 | Two more goals after v1 [LATER]: form feedback in the VR overlay (a 3D view of the user's form, or short text tips on what to fix), and syncing the app's form visualisation with a video recording of the fight, starting with OBS through Spout | Owner's request. Both come after v1, so v1 adds no hooks for them (§0). Live feedback means analysing while recording, so both must still meet the performance budget (§14). |
 
 ---
 

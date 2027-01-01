@@ -22,7 +22,7 @@
 
   <!-- VRChat OSC (DESIGN.md §7.2). -->
   <ItemGroup>
-    <PackageReference Include="LucHeart.CoreOSC" Version="1.6.0" />
+    <PackageReference Include="LucHeart.CoreOSC" Version="1.7.0" />
     <PackageReference Include="VRChat.OSCQuery" Version="0.0.7" />
   </ItemGroup>
 
